@@ -18,27 +18,69 @@ void __fastcall IceSelectionScreen_DoSpecialScroll(DWORD* IceSelectionScreen, vo
 	}
 }
 
+#define ICE_HELPBAR_BUTTON1_MASK 0x80409
+#define ICE_HELPBAR_BUTTON1_BIT 0x80000
+#define ICE_HELPBAR_TEXT_EXHAUST_FLAME CT_bStringHash("HELP_BAR_TEST_EXHAUST_FLAME") // new string
+#define ICE_HELPBAR_TEXT_TIRE_SMOKE CT_bStringHash("HELP_BAR_TEST_TIRE_SMOKE")       // new string
+
+DWORD IceHelpBarButton1Text = 0; // label override, 0 = stock label
+bool IceHelpBarButton1Clicked = false;
+bool IceSpecialEffectLooping = false;
+
+void IceSelectionScreen_ForwardHelpBarButton1(DWORD message, char const* pkg)
+{
+	IceHelpBarButton1Clicked = true;
+	FEngSendMessageToPackage(message, pkg);
+	IceHelpBarButton1Clicked = false;
+}
+
+int(__thiscall* HelpBar_GetButtonText_Game)(DWORD* HelpBar, int flag) = (int(__thiscall*)(DWORD*, int))0x52D330;
+
+int __fastcall HelpBar_GetButtonText(DWORD* HelpBar, void* EDX_Unused, int flag)
+{
+	if (IceHelpBarButton1Text && (flag & ICE_HELPBAR_BUTTON1_BIT))
+	{
+		char const* HelpBarPackage = *(char const**)((BYTE*)HelpBar + 88);
+		if (HelpBarPackage && !_stricmp(HelpBarPackage, "UI_ICEMAIN.fng")) return IceHelpBarButton1Text;
+	}
+
+	return HelpBar_GetButtonText_Game(HelpBar, flag);
+}
+
 void __fastcall IceSelectionScreen_StartBrowsingParts(DWORD* IceSelectionScreen, void* EDX_Unused)
 {
-	/*
-	DWORD* CategoryNode = (DWORD*)IceSelectionScreen[22];
+	IceHelpBarButton1Text = 0;
+	IceSpecialEffectLooping = false;
 
-	if (CategoryNode)
-	{
-		int CarSlotID = CategoryNode[18];
-
-		switch (CarSlotID)
-		{
-		case CARSLOTID_HEADLIGHT_BULB:
-		case CARSLOTID_HYDRAULICS:
-		case CARSLOTID_MISC: // Exhaust Flame
-		case CARSLOTID_WHEEL_MANUFACTURER: // Tire Smoke
-			IceSelectionScreen_DoSpecialScroll(IceSelectionScreen, EDX_Unused, CategoryNode, 1);
-			break;
-		}
-	}
-	*/
 	IceSelectionScreen_StartBrowsingParts_Game(IceSelectionScreen);
+
+	DWORD* CategoryNode = (DWORD*)IceSelectionScreen[22];
+	if (!CategoryNode) return;
+
+	DWORD Text = 0;
+	switch (CategoryNode[18])
+	{
+	case CARSLOTID_UL_EXHAUST_FLAME:
+		Text = ICE_HELPBAR_TEXT_EXHAUST_FLAME;
+		break;
+	case CARSLOTID_UL_TIRE_SMOKE:
+		Text = ICE_HELPBAR_TEXT_TIRE_SMOKE;
+		break;
+	default:
+		return;
+	}
+
+	IceHelpBarButton1Text = Text;
+	IceSelectionScreen_SetExtraFunctionTextVisibility(IceSelectionScreen, 1);
+	FEngSetLanguageHash((char const*)IceSelectionScreen[1], 0xA936C3A2, Text);
+	sub_54E6E0(*(DWORD**)0x8384D8, ICE_HELPBAR_BUTTON1_MASK, "UI_ICEMAIN.fng");
+}
+
+void __fastcall IceSelectionScreen_StopBrowsingParts(DWORD* IceSelectionScreen, void* EDX_Unused)
+{
+	IceHelpBarButton1Text = 0;
+	IceSpecialEffectLooping = false;
+	IceSelectionScreen_StopBrowsingParts_Game(IceSelectionScreen);
 }
 
 int GetIcePartsList(int CarSlotID, DWORD* PartsBList, unsigned int Unk)
@@ -199,6 +241,7 @@ void __fastcall IceSelectionScreen_Setup(DWORD* IceSelectionScreen, void* EDX_Un
 	DWORD* CategoryNode = (DWORD*)IceSelectionScreen[22];
 
 	char const* IceSelectionScreenPackage = (char const*)IceSelectionScreen[1];
+	IceMainPackageName = IceSelectionScreenPackage;
 	DWORD* AMenuOption;
 
 	FEngSetLanguageHash(IceSelectionScreenPackage, CT_bStringHash("HEADER_TEXT"), CT_bStringHash("CUSTOMIZE_TITLE_INTERIORS_SHOP"));
@@ -599,6 +642,12 @@ void __fastcall IceSelectionScreen_Setup(DWORD* IceSelectionScreen, void* EDX_Un
 	}
 
 	DWORD LastButton = FEngGetLastButton(IceSelectionScreenPackage);
+	if (*(int*)0x838998 == 0 && IceMainLastButtonSaved) // back from Trunk Audio
+	{
+		LastButton = IceMainLastButton;
+		FEngSetLastButton(IceSelectionScreenPackage, LastButton);
+		IceMainLastButtonSaved = false;
+	}
 	(*(void(__thiscall**)(DWORD*, int))(IceSelectionScreen[19] + 32))(IceSelectionScreen + 19, LastButton);
 	IceSelectionScreen_SetExtraFunctionTextVisibility(IceSelectionScreen, 0);
 }

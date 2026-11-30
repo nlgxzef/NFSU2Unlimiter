@@ -4,56 +4,60 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 
-// Animation sets: a part that opens its own way.
-//
-// A car's CARS\<CAR>\PARTS_ANIMATIONS.BIN is 21 animations (0xE34010), one for each way a hood,
-// trunk or door opens, and a header (0x37100) holding the car's name hash and a pivot for each of
-// them. LoaderCarPartsAnimHeader (0x4381B0) makes a CAnimCarPartsScene for the header and binds
-// the animations named <CAR>_ZAM_<NAME>_q/_t to it, and every question about a part's animation
-// finds that scene by the car's hash. The animation and the pivot are then found by location and
-// variant: GetCarPartEntity (0x433AD0) by name, GetCarPartPivotMatrix (0x433F40) by position in the
-// header, 64 bytes each.
-//
-// The stock animations are rotation only, their translation track is zero, so the pivot is where
-// the part hinges: GetCarPartAnimMatrix (0x434190) puts the pivot's position into the matrix when
-// the animation has none, and GetCarPartInitAnimMatrix (0x434460) is the pivot itself.
-//
-// An animation set is another such block under a name of its own: its header carries the set's
-// name hash and its animations are named <SET>_ZAM_<NAME>. The game loads it like the car's own
-// (one scene per header, each with its own pivots, each removed by the header's unloader 0x439D70),
-// so a set has its own pivots and is edited with the same tools. It can leave out the animations
-// it does not change: their entities find no tracks, and those are taken from the car.
-//
-// A set goes in a file of its own next to the car's (see below), or appended to the car's file.
-// Either way its blocks have to stay a multiple of 16 bytes long, since the chunk loaders find
-// their data by aligning the chunk's address. Tools\PartAnimSet.py makes one from the car's file:
-// a longer name does not fit in place in every animation, and renaming in PartAnimatorulator eats
-// into the data after the name and leaves the _t track pointing at the old one.
-//
-// A part picks a set with a Key attribute naming it, one per location:
-//
-//   ANIM_HOOD, ANIM_TRUNK, ANIM_LEFT_DOOR, ANIM_RIGHT_DOOR
-//   ANIM_HOOD2, ANIM_TRUNK2, ANIM_LEFT_DOOR2, ANIM_RIGHT_DOOR2
-//
-// The first is the set everything at that location follows. The second is for the second piece of
-// the location's own part (HOOD, TRUNK, DOOR_LEFT, DOOR_RIGHT): a trunk split in two, like the split
-// hoods, has ANIM_TRUNK for its first half and ANIM_TRUNK2 for the other. They are looked for on the
-// location's own part, then for doors the door style part, then the body kit, and a set that is not
-// loaded counts as none.
-//
-// Only where the animation and its pivot come from changes. The variant is still the game's choice
-// (AnimateCarPart, 0x61F820: hood style, door ANIMSTYLE, widebody), so a set is used the way the car's
-// own animations are, and the open and closed state stays in the car's own scene, where the menus
-// that open a part trigger it and ask about it.
+enum CarSlotAnimLocation : BYTE
+{
+    None = 0xFF,
+    Hood = 0,
+    Trunk = 1,
+    LeftDoor = 2,
+    RightDoor = 3
+};
 
-// Moved from Helpers.h
+struct CarSlotAnim
+{
+    CarSlotAnimLocation primary;
+    CarSlotAnimLocation secondary;
+};
+
+struct CarSlotAnimHookup
+{
+    CarSlotAnim slots[CARSLOTID_NUM];
+};
+
+CarSlotAnimHookup* CarSlotAnimHookupTable;
+CarSlotAnimHookup CarSlotAnimHookupTable_ExtraAttachments;
+
+void CarSlotAnimHookup_InitForExtraAttachments()
+{
+	// Copy old hookup table to new one
+	memcpy(&CarSlotAnimHookupTable_ExtraAttachments, CarSlotAnimHookupTable, sizeof(CarSlotAnimHookup));
+    
+    for (int i = 0; i < 6; i++)
+    {
+        CarSlotAnimHookupTable_ExtraAttachments.slots[ExtraAttachmentSlots[i]].primary = CarSlotAnimLocation::None;
+        CarSlotAnimHookupTable_ExtraAttachments.slots[ExtraAttachmentSlots[i]].secondary = CarSlotAnimLocation::None;
+	}
+}
+
+// Unused
+
+struct CarSlotAnimHide
+{
+    BYTE data[0x80];
+};
+
+CarSlotAnimHide* CarSlotAnimHideOpenTable;
+CarSlotAnimHide* CarSlotAnimHideClosedTable;
+
 void DoFEPartAnim(int location, bool on, float amount)
 {
-	if (on && FEGetAnimationState(location))
+	int state = FEGetAnimationState(location);
+
+	if (on && state != 0)
 	{
 		FEDoCarPartAnimNow(location, on, amount);
 	}
-	if (!on && !FEGetAnimationState(location))
+	if (!on && (state == 0 || state == 2)) // close it even if it hasn't finished opening
 	{
 		FEDoCarPartAnimNow(location, on, amount);
 	}
@@ -272,6 +276,44 @@ void PartAnim_UnloadPartsAnimFile(DWORD* File)
 {
 	PartAnim_UnloadSetFiles();
 	UnloadResourceFile(File);
+}
+
+// ANIM_LOCATION / ANIM_LOCATION2: the animation location a part follows, overriding every slot rule
+const DWORD PartAnim_LocationAttributes[2] = { CT_bStringHash("ANIM_LOCATION"), CT_bStringHash("ANIM_LOCATION2") };
+
+#define PARTANIM_LOCATION_UNKNOWN -2 // no attribute (or an unknown value): keep what the slot rules decided
+
+// Key value -> CarSlotAnimLocation (-1 = none), or PARTANIM_LOCATION_UNKNOWN
+int PartAnim_LocationFromKey(DWORD Key)
+{
+	switch (Key)
+	{
+	case CT_bStringHash("NONE"):       return -1;
+	case CT_bStringHash("HOOD"):       return CarSlotAnimLocation::Hood;
+	case CT_bStringHash("TRUNK"):      return CarSlotAnimLocation::Trunk;
+	case CT_bStringHash("LEFT_DOOR"):  return CarSlotAnimLocation::LeftDoor;
+	case CT_bStringHash("RIGHT_DOOR"): return CarSlotAnimLocation::RightDoor;
+	default:                           return PARTANIM_LOCATION_UNKNOWN;
+	}
+}
+
+int PartAnim_GetPartAnimLocation(DWORD* Part, int Piece)
+{
+	if (!Part) return PARTANIM_LOCATION_UNKNOWN;
+
+	for (int Attribute = Piece == 1 ? 1 : 0; Attribute >= 0; Attribute--)
+	{
+		DWORD Key = CarPart_GetAppliedAttributeUParam(Part, PartAnim_LocationAttributes[Attribute], 0);
+		if (!Key) continue;
+
+		int PartLocation = PartAnim_LocationFromKey(Key);
+		if (PartLocation != PARTANIM_LOCATION_UNKNOWN) return PartLocation;
+
+		bReleasePrintf("PartAnim_GetPartAnimLocation: part %08X has an unknown %s value %08X, ignored\n",
+			*Part, Attribute ? "ANIM_LOCATION2" : "ANIM_LOCATION", Key);
+	}
+
+	return PARTANIM_LOCATION_UNKNOWN;
 }
 
 void InitPartAnimations()

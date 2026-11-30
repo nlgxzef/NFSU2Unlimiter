@@ -230,6 +230,7 @@ int Init()
 	// Specialties shop & Trunk Audio
 	injector::MakeCALL(0x55C097, IceSelectionScreen_Setup, true); // IceSelectionScreen::IceSelectionScreen
 	injector::WriteMemory(0x79D688, &IceSelectionScreen_Setup, true); // IceSelectionScreen::vtable
+	injector::WriteMemory(0x79BE58, &IceCategoryTrunkThing_React, true); // IceCategoryTrunkThing::vtable, React
 
 	// Rims menu
 	injector::MakeCALL(0x5530A7, ChooseRimBrand_Setup, true); // ChooseRimBrand::ChooseRimBrand
@@ -314,7 +315,9 @@ int Init()
 	injector::MakeCALL(0x56892C, IceSelectionScreen_StartBrowsingParts, true); // IceSelectionScreen::NotificationMessage
 	injector::MakeCALL(0x5594DF, IceSelectionScreen_StartBrowsingParts, true); // IceSelectionScreen::Setup
 	injector::MakeCALL(0x56945B, IcePartsBrowser_DoTheAnimation, true); // IcePartsBrowser::NotificationMessage
-	//injector::MakeCALL(0x54E8C9, sub_52D330, true); // sub_54E6E0 (80 references, PC exclusive??)
+	injector::MakeCALL(0x54E8C9, HelpBar_GetButtonText, true); // sub_54E6E0, help bar button labels
+	injector::MakeCALL(0x568AF6, IceSelectionScreen_StopBrowsingParts, true); // IceSelectionScreen::NotificationMessage
+	injector::MakeCALL(0x568C34, IceSelectionScreen_ForwardHelpBarButton1, true); // IceSelectionScreen::NotificationMessage, help bar button -> PAD_BUTTON1
 
 	// Add animations for Neon
 	injector::MakeJMP(0x50F290, CustomizeNeonMenu_DoSpecialScroll, true); // 4 references
@@ -332,7 +335,8 @@ int Init()
 	// Add details pane for ICE
 	//injector::MakeCALL(0x55C09E, IceSelectionScreen_RefreshHeader, true); // IceSelectionScreen::IceSelectionScreen
 	//injector::WriteMemory(0x79D684, &IceSelectionScreen_RefreshHeader, true); // IceSelectionScreen::vtable
-	injector::MakeCALL(0x560A32, IcePartsBrowser_RefreshHeader, true); // IcePartsBrowser::Scroll
+	injector::MakeCALL(0x560A32, IcePartsBrowser_Scroll_RefreshHeader, true); // IcePartsBrowser::Scroll (part changed)
+	//injector::MakeCALL(0x560A32, IcePartsBrowser_RefreshHeader, true); // IcePartsBrowser::Scroll
 	injector::MakeCALL(0x56C070, IcePartsBrowser_RefreshHeader, true); // IcePartsBrowser::IcePartsBrowser
 
 	// Add details pane for Neon
@@ -724,7 +728,7 @@ int Init()
 		injector::WriteMemory<BYTE>(0x53362B, 0x7F, true); // PlayerCareerState::RecalcUnlockedZones
 	}
 
-	// Check CarRenderInfo::Render data
+	// CarRenderInfo::Render game
 	injector::MakeJMP(0x6253ED, LinkLicensePlateToTrunkCodeCave, true); // LinkLicensePlateToTrunk
 	injector::MakeCALL(0x635021, CarRenderInfo_GetBaseMarkerCodeCave, true); // LinkSpoiler, CarRenderInfo::UpdateCarParts
 	injector::MakeCALL(0x635033, CarRenderInfo_GetBaseMarkerCodeCave, true); // LinkRoofScoopToRoof, CarRenderInfo::UpdateCarParts
@@ -737,6 +741,8 @@ int Init()
 	//injector::MakeCALL(0x623155, HasSunroof, true);
 	injector::MakeJMP(0x60C854, HasSunroofCodeCave, true); // HasSunroof
 	injector::MakeJMP(0x623458, CarRenderInfo_Render_AnimLocationForExtraAttachmentCodeCave, true);
+	injector::MakeJMP(0x6234AE, CarRenderInfo_Render_PartAnimLocationCodeCave, true); // the part's ANIM_LOCATION after every slot rule
+	injector::MakeJMP(0x62355A, CarRenderInfo_Render_PartAnimPieceCodeCave, true); // and its own animation piece
 
 	// CarRenderInfo::Render rewrite
 	if (CarRenderInfoRenderRewrite)

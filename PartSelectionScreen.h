@@ -50,6 +50,11 @@ void PartSelectionScreen_AddCategoryChecked(DWORD* PSS, unsigned int CarSlotID, 
     PartSelectionScreen_AddCategory(PSS, CarSlotID, TextureHash, LanguageHash, unk);
 }
 
+bool PartLinkStripHidden[CARSLOTID_NUM];
+DWORD PartLinkStripSwapTarget[CARSLOTID_NUM];
+
+void __fastcall PartSelectionScreen_RefreshHeader(DWORD* PartSelectionScreen, void* EDX_Unused); // defined below
+
 void __fastcall PartSelectionScreen_SetupBodyShop(DWORD* PartSelectionScreen, void* EDX_Unused)
 {
     RideInfo_UpdatePartsEnabled((RideInfo*)gTheRideInfo, nullptr);
@@ -303,7 +308,33 @@ void __fastcall PartSelectionScreen_SetupBodyShop(DWORD* PartSelectionScreen, vo
     unsigned int LastButton = FEngGetLastButton(PartSelectionScreenPackage);
     ThumbnailScroller_SnapToItem(&PartSelectionScreen[19], LastButton);
 
+    for (int i = 0; i < CARSLOTID_NUM; i++)
+    {
+        PartLinkStripHidden[i] = PartLink_IsSlotHidden(i);
+        PartLinkStripSwapTarget[i] = PartLinkSwapTarget[i];
+    }
+
     //PartSelectionScreen_DoSpecialScroll(PartSelectionScreen, EDX_Unused, PartSelectionScreen[22], 1);
+}
+
+void __fastcall PartSelectionScreen_RefreshBodyShopLinks(DWORD* PartSelectionScreen, void* EDX_Unused)
+{
+    PartLink_Resolve((DWORD*)gTheRideInfo); // the installed car, not the preview
+
+    bool Changed = false;
+    for (int i = 0; i < CARSLOTID_NUM; i++)
+    {
+        if (PartLink_IsSlotHidden(i) != PartLinkStripHidden[i] || PartLinkSwapTarget[i] != PartLinkStripSwapTarget[i])
+        {
+            Changed = true;
+            break;
+        }
+    }
+    if (!Changed) return;
+
+    PartSelectionScreen_SetupBodyShop(PartSelectionScreen, EDX_Unused);
+    PartSelectionScreen_RefreshHeader(PartSelectionScreen, EDX_Unused);
+    ThumbnailScroller_SetVisibility(&PartSelectionScreen[19], 1);
 }
 
 int __cdecl GetMenuIDForVinylGroup(unsigned int group)
@@ -413,7 +444,7 @@ int GetPartsList(int CarSlotID, DWORD* PartsBList, unsigned int PartAttribFilter
     int BogusCarSlotID = CarSlotID;
     bool FirstCandidate = true;
 
-    //if (PartLink_EnabledForRide((DWORD*)gTheRideInfo)) PartLink_Resolve((DWORD*)gTheRideInfo);
+    if (PartLink_EnabledForRide((DWORD*)gTheRideInfo)) PartLink_Resolve((DWORD*)gTheRideInfo);
 
     DWORD* TheCarPart = CarPartDatabase_NewGetFirstCarPart((DWORD*)_CarPartDB, CarTypeID, CarSlotID, 0, -1);
 
@@ -938,6 +969,8 @@ void __fastcall PartSelectionScreen_StopBrowsingParts(DWORD* PartSelectionScreen
     SetDetailsPaneVisibility((char const*)PartSelectionScreen[1], 0);
 
     PartSelectionScreen_DoSpecialScroll(PartSelectionScreen, EDX_Unused, (DWORD*)PartSelectionScreen[22], 0);
+
+    if (dword_838990 == 0) PartSelectionScreen_RefreshBodyShopLinks(PartSelectionScreen, EDX_Unused);
 }
 
 void __fastcall PartSelectionScreen_SetupCarbonParts(DWORD* PartSelectionScreen, void* EDX_Unused, unsigned int slot)

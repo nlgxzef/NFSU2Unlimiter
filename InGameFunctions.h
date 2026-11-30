@@ -330,6 +330,8 @@ unsigned int(*CompositeWheel_ConvertPaint)(unsigned int* paint) = (unsigned int(
 unsigned int(*Colour_Modulate)(unsigned int colour, unsigned int tint) = (unsigned int(*)(unsigned int, unsigned int))0x611A30;
 unsigned int(*Colour_Blend)(unsigned int* colours, float* weights, int count, int unused) = (unsigned int(*)(unsigned int*, float*, int, int))0x611B00;
 unsigned int* (__thiscall* TextureInfo_LockPalette)(void* texture_info, int lock_type) = (unsigned int* (__thiscall*)(void*, int))0x5B96E0;
+void(__thiscall* IcePartsBrowser_DoTheAnimation_Game)(DWORD *, int location, bool on) = (void(__thiscall*)(DWORD*, int, bool))0x521040;
+void(__thiscall* AcidEffectSystem_KillAllActiveEffects)(void* AcidEffectSystem) = (void(__thiscall*)(void*))0x491E10;
 
 // Functions which has odd calling conventions (using UserCalls.h to wrap them)
 char const* (*SearchForString)(unsigned int EDX_StringHash) = (char const* (*)(unsigned int))0x4FF9D0;

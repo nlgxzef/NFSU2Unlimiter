@@ -45,6 +45,35 @@ DWORD PartLinkSwapSlotFilterHashes[PARTLINK_FILTER_NUM]; // "SWAPSLOT_FILTER" & 
 
 bool PartLinkSlotHidden[CARSLOTID_NUM];
 DWORD PartLinkSwapTarget[CARSLOTID_NUM];
+bool PartLinkRevert[CARSLOTID_NUM];
+
+void PartLink_BuildHashTables(); // defined below
+bool PartLink_EnabledForRide(DWORD* RideInfo); // defined below
+
+void PartLink_MarkReverts(DWORD* RideInfo, DWORD* PreviousPart, DWORD* NewPart)
+{
+	if (!PartLink_EnabledForRide(RideInfo)) return;
+
+	memset(PartLinkRevert, 0, sizeof(PartLinkRevert));
+	if (!PreviousPart || PreviousPart == NewPart) return;
+
+	PartLink_BuildHashTables();
+
+	for (int target = CARSLOTID_MODEL_FIRST; target < CARSLOTID_NUM; target++)
+	{
+		DWORD Old = CarPart_GetAppliedAttributeUParam(PreviousPart, PartLinkSwapSlotHashes[target], PARTLINK_ABSENT);
+		if (Old == PARTLINK_ABSENT) continue;
+
+		DWORD New = NewPart ? CarPart_GetAppliedAttributeUParam(NewPart, PartLinkSwapSlotHashes[target], PARTLINK_ABSENT) : PARTLINK_ABSENT;
+		if (New != Old) PartLinkRevert[target] = true;
+	}
+}
+
+void PartLink_ClearReverts(DWORD *RideInfo)
+{
+	if (!PartLink_EnabledForRide(RideInfo)) return;
+	memset(PartLinkRevert, 0, sizeof(PartLinkRevert));
+}
 
 // Which slots any link on this car type has ever driven. Keyed by car type, not by RideInfo:
 // link definitions live on the parts, so two RideInfos of the same car share the same set. This
@@ -233,42 +262,21 @@ void PartLink_ApplyVisibility(DWORD* RideInfo)
 
 			// Animated parts ignore the byte, so take the part away as well
 			RideInfo[356 + i] = 0;
-			//continue;
+			continue;
 		}
 		else // Find and apply the first available part with the filter.
 		{
-			//DWORD* Wanted = CarPartDatabase_NewGetCarPart((DWORD*)_CarPartDB, CarType, i, PartLinkSwapTarget[i], 0, -1);
 			DWORD* Current = (DWORD*)(RideInfo[356 + i]);
-			DWORD* Wanted = PartLink_GetPartWithFilter(CarType, i, Current, PartLinkSwapTarget[i]);
-			if (Current != Wanted) RideInfo[356 + i] = (DWORD)Wanted;
+			DWORD* Start = (!Current && PartLinkGoverned[i]) ? CarPartDatabase_NewGetCarPart((DWORD*)_CarPartDB, CarType, i, 0, 0, -1) : Current;
+			DWORD* Wanted = PartLink_GetPartWithFilter(CarType, i, Start, PartLinkSwapTarget[i]);
+			bool MayReplace = !Current || PartLinkSwapTarget[i] || PartLinkRevert[i];
+			if (MayReplace && Current != Wanted) RideInfo[356 + i] = (DWORD)Wanted;
+
+			// Make the part visible again
+			if (PartLinkGoverned[i]) *((BYTE*)RideInfo + 2104 + i) = 1;
 
 			//continue;
 		}
-
-		
-
-		/* // Unreachable code, todo: remove later.
-		if (!PartLinkGoverned[i]) continue;
-
-		// Nothing drives this slot any more. Two restores, both self limiting, so neither can run
-		// twice or overwrite something the player chose.
-		DWORD* Installed = (DWORD*)RideInfo[356 + i];
-
-		// A part carrying HIDE_MENU is unreachable from any menu, so it can only have arrived
-		// through a SWAPSLOT. Once swapped back it no longer carries it and this stops firing.
-		if (Installed && PartLink_IsHiddenFromMenu(Installed))
-		{
-			RideInfo[356 + i] = (DWORD)CarPartDatabase_NewGetCarPart((DWORD*)_CarPartDB, CarType, i, 0, 0, -1);
-			continue;
-		}
-
-		// The slot was emptied by a HIDESLOT that is no longer active. Only ever acts on an empty
-		// slot, so the moment the default is back this stops firing too.
-		if (!Installed)
-		{
-			RideInfo[356 + i] = (DWORD)CarPartDatabase_NewGetCarPart((DWORD*)_CarPartDB, CarType, i, 0, 0, -1);
-		}
-		*/
 	}
 }
 

@@ -617,11 +617,16 @@ void __fastcall RideInfo_UpdatePartsEnabled(RideInfo* ride_info, void* EDX_Unuse
 
 void __fastcall RideInfo_SetPart(RideInfo* ride_info, void* EDX_Unused, int CarSlotID, DWORD* CarPartToSet)
 {
-	if (ride_info)
-	{
-		ride_info->mPartsTable[CarSlotID] = (CarPart*)CarPartToSet;
-		RideInfo_UpdatePartsEnabled(ride_info, EDX_Unused);
-	}
+    if (ride_info)
+    {
+        DWORD* PreviousPart = (DWORD*)ride_info->mPartsTable[CarSlotID];
+        ride_info->mPartsTable[CarSlotID] = (CarPart*)CarPartToSet;
+
+        // Slots whose link the old part had and the new one drops may go back to unfiltered parts
+        PartLink_MarkReverts((DWORD*)ride_info, PreviousPart, CarPartToSet);
+        RideInfo_UpdatePartsEnabled(ride_info, EDX_Unused);
+        PartLink_ClearReverts((DWORD*)ride_info);
+    }
 }
 
 void __fastcall RideInfo_SetPart_Rims(RideInfo* ride_info, void* EDX_Unused, int CarSlotID, DWORD* CarPartToSet)

@@ -58,7 +58,7 @@ struct CarRenderInfo
 	DWORD* NeonBlurTexture;                                         // 0x0348 TextureInfo*, "NEONBLUR"
 	BYTE UnderglowNeonColour[4];                                    // 0x034C NEON
 	signed char UnderglowNeonColourDiff[4];                         // 0x0350
-	DWORD _unk354;                                                  // 0x0354 zeroed in the ctor
+	DWORD UnderglowRoadColour;                                      // 0x0354
 	DWORD UnderglowNeonCurrentColour;                               // 0x0358
 	NeonColour EngineNeonColour;                                    // 0x035C NEON_ENGINE
 	NeonColour CabinNeonColour;                                     // 0x0368 NEON_CABIN
@@ -82,7 +82,8 @@ struct CarRenderInfo
 	int CarbonDoors;                                                // 0x03C0
 	int CarbonTrunk;                                                // 0x03C4
 	int CarbonWideBody;                                             // 0x03C8
-	char _unk3CC[0x24];                                             // 0x03CC
+	char _unk3CC[0x14];                                             // 0x03CC
+	bVector3 AmbientColour;                                         // 0x03E0
 	bTList<eLightFlare> LightFlareList;                             // 0x03F0
 	int CarFrame;                                                   // 0x03F8 bRandom(8)
 	int mReplacementTexturesUpdated;                                // 0x03FC
@@ -100,7 +101,8 @@ struct CarRenderInfo
 	ReplacementTextureEntry BrakeRightReplacementTextureTable[2];   // 0x1788
 	eModel* mCarPartModels[63][2][4];                               // 0x17A8 [CAR_SLOT_ID][piece][LOD]
 	char CarLights[0x104];                                          // 0x1F88 eDynamicLightPack "CarLights"
-	char _unk208C[0x128];                                           // 0x208C
+	char _unk208C[0xF8];                                            // 0x208C
+	ePositionMarker* TrunkAudioCompMarkers[12];                     // 0x2184
 	eModel TrunkAudioModels[2][4];                                  // 0x21B4
 	eModel TrunkAudioCompModels[12][2][4];                          // 0x2274
 	eModel TrunkAudioEmptyModels[3][2];                             // 0x2B74
@@ -126,13 +128,16 @@ static_assert(sizeof(UsedCarTextureInfo) == 0x2FC, "UsedCarTextureInfo size");
 static_assert(sizeof(bVector3) == 0x10, "bVector3 size");
 static_assert(offsetof(CarRenderInfo, mUsedTextureInfos) == 0x40, "CarRenderInfo::mUsedTextureInfos");
 static_assert(offsetof(CarRenderInfo, NeonTexture) == 0x344, "CarRenderInfo::NeonTexture");
+static_assert(offsetof(CarRenderInfo, UnderglowRoadColour) == 0x354, "CarRenderInfo::UnderglowRoadColour");
 static_assert(offsetof(CarRenderInfo, CarbonDoors) == 0x3C0, "CarRenderInfo::CarbonDoors");
+static_assert(offsetof(CarRenderInfo, AmbientColour) == 0x3E0, "CarRenderInfo::AmbientColour");
 static_assert(offsetof(CarRenderInfo, LightFlareList) == 0x3F0, "CarRenderInfo::LightFlareList");
 static_assert(offsetof(CarRenderInfo, WheelYRenderOffset) == 0x400, "CarRenderInfo::WheelYRenderOffset");
 static_assert(offsetof(CarRenderInfo, MasterReplacementTextureTable) == 0x638, "CarRenderInfo::MasterReplacementTextureTable");
 static_assert(offsetof(CarRenderInfo, CarbonReplacementTextureTable) == 0xAC8, "CarRenderInfo::CarbonReplacementTextureTable");
 static_assert(offsetof(CarRenderInfo, KitCarbonReplacementTextureTable) == 0xF58, "CarRenderInfo::KitCarbonReplacementTextureTable");
 static_assert(offsetof(CarRenderInfo, mCarPartModels) == 0x17A8, "CarRenderInfo::mCarPartModels");
+static_assert(offsetof(CarRenderInfo, TrunkAudioCompMarkers) == 0x2184, "CarRenderInfo::TrunkAudioCompMarkers");
 static_assert(offsetof(CarRenderInfo, TrunkAudioModels) == 0x21B4, "CarRenderInfo::TrunkAudioModels");
 static_assert(offsetof(CarRenderInfo, UnderglowNeonMarkers) == 0x2C14, "CarRenderInfo::UnderglowNeonMarkers");
 static_assert(offsetof(CarRenderInfo, pAnimRenderInfo) == 0x2D44, "CarRenderInfo::pAnimRenderInfo");
@@ -469,6 +474,59 @@ void __declspec(naked) CarRenderInfo_Render_AnimLocationForExtraAttachmentCodeCa
 		mov eax, dword ptr ds : [esp + 0xC8]
 		push 0x623463
 		retn
+	}
+}
+
+bool PartAnim_RenderPartHasLocation = false;
+
+int __cdecl PartAnim_RenderPartAnimLocation(CarRenderInfo* car_render_info, int CarSlotID_x2, int Location)
+{
+	PartAnim_RenderPartHasLocation = false;
+	if (!car_render_info || !car_render_info->pRideInfo) return Location;
+
+	DWORD* RideInfo = (DWORD*)car_render_info->pRideInfo;
+	int PartLocation = PartAnim_GetPartAnimLocation((DWORD*)RideInfo[356 + CarSlotID_x2 / 2], CarSlotID_x2 & 1);
+	if (PartLocation == PARTANIM_LOCATION_UNKNOWN) return Location;
+
+	PartAnim_RenderPartHasLocation = true;
+	return PartLocation;
+}
+
+// 0x6234AE
+void __declspec(naked) CarRenderInfo_Render_PartAnimLocationCodeCave()
+{
+	_asm
+	{
+		pushad
+		push dword ptr[esp + 0x20 + 0xE0]   // location ([esp+0xE0], +0x20 for pushad)
+		push dword ptr[esp + 0x24 + 0x1F0]  // slot * 2 + piece
+		push dword ptr[esp + 0x28 + 0x58]   // CarRenderInfo
+		call PartAnim_RenderPartAnimLocation
+		add esp, 0xC
+		mov dword ptr[esp + 0x20 + 0xE0], eax
+		popad
+
+		mov ecx, dword ptr[esp + 0x58]      // overwrote this
+		mov eax, dword ptr[ecx + 0x2D44]    // and this (pAnimRenderInfo)
+		push 0x6234B8
+		retn
+	}
+}
+
+// 0x62355A, the pop-up headlight of HUMMER
+void __declspec(naked) CarRenderInfo_Render_PartAnimPieceCodeCave()
+{
+	_asm
+	{
+		cmp byte ptr[PartAnim_RenderPartHasLocation], 0
+		je KeepPiece
+		mov eax, dword ptr[esp + 0xB8]      // the part's piece
+		mov dword ptr[esp + 0xBC], eax      // the piece the animation uses
+
+		KeepPiece :
+		lea eax, [esp + 0x7A0]              // overwrote this
+			push 0x623561
+			retn
 	}
 }
 
@@ -3123,9 +3181,6 @@ enum { EVIEW_PLAYER1 = 1, EVIEW_PLAYER1_RVM = 3, EVIEWMODE_TWOH = 3 };
 #define eView_ID(view) ((int)(view)[1])
 #define eView_CameraPosition(view) ((bVector3*)(*(BYTE**)((view) + 0x10) + 0x40))
 #define LightContext_Lights(light_context) ((bVector4*)((BYTE*)(light_context) + 0x120)) // 10 light colours
-#define CarRenderInfo_AmbientColour(car_render_info) (*(bVector3*)&(car_render_info)->_unk3CC[0x14])               // 0x3E0
-#define CarRenderInfo_TrunkAudioCompMarkers(car_render_info) ((ePositionMarker**)&(car_render_info)->_unk208C[0xF8]) // 0x2184
-#define CarRenderInfo_UnderglowRoadColour(car_render_info) ((car_render_info)->_unk354)                             // 0x354
 
 // GC: GetCarSlotAnim (inlined on PC)
 int GetCarSlotAnim(int CarSlotID, int piece)
@@ -3232,7 +3287,7 @@ void CarRenderInfo_UpdateNeonPulse(CarRenderInfo* car_render_info, float undergl
 	car_render_info->UnderglowNeonCurrentColour = CarRenderInfo_PulseColour(car_render_info->UnderglowNeonColour, car_render_info->UnderglowNeonColourDiff, pulse, flicker);
 	int road_alpha = (int)((car_render_info->UnderglowNeonCurrentColour >> 24) * underglow_up) * 4;
 	if (road_alpha > 255) road_alpha = 255;
-	CarRenderInfo_UnderglowRoadColour(car_render_info) = (car_render_info->UnderglowNeonCurrentColour & 0xFFFFFF) | (road_alpha << 24);
+	car_render_info->UnderglowRoadColour = (car_render_info->UnderglowNeonCurrentColour & 0xFFFFFF) | (road_alpha << 24);
 
 	if (neon_engine)
 		car_render_info->EngineNeonColour.CurrentColour = CarRenderInfo_PulseColour(car_render_info->EngineNeonColour.Colour, car_render_info->EngineNeonColour.ColourDiff, pulse, flicker);
@@ -3420,7 +3475,7 @@ void CarRenderInfo_DrawAmbientShadow(CarRenderInfo* car_render_info, bVector3* p
 	for (int pass = 0; pass < (with_underglow ? 2 : 1); pass++) // the shadow, then the underglow light on the road
 	{
 		DWORD* texture = pass == 0 ? car_render_info->ShadowTexture : car_render_info->NeonTexture;
-		unsigned int colour = pass == 0 ? shadow_colour : CarRenderInfo_UnderglowRoadColour(car_render_info);
+		unsigned int colour = pass == 0 ? shadow_colour : car_render_info->UnderglowRoadColour;
 		if (!texture || !(colour & 0xFF000000)) continue;
 		for (int row = 0; row < 3; row++)
 		{
@@ -3614,7 +3669,7 @@ int __fastcall CarRenderInfo_Render(CarRenderInfo* car_render_info, void* EDX_Un
 	elResetLightContext(base_light_context);
 	elSetupLights(base_light_context, shaper_lights, world_position, nullptr, hack_man_matrix, view);
 	elCloneLightContext(light_context, cpy_local_world, hack_man_matrix, &camera_world_position, view, base_light_context);
-	CarRenderInfo_AmbientColour(car_render_info) = *(bVector3*)LightContext_Lights(light_context);
+	car_render_info->AmbientColour = *(bVector3*)LightContext_Lights(light_context);
 	if (racing) eAddDynamicLightPack((DWORD*)car_render_info->CarLights);
 	if (PrintQueryLightMat) PrintLightQuery = 0;
 
@@ -3807,10 +3862,13 @@ int __fastcall CarRenderInfo_Render(CarRenderInfo* car_render_info, void* EDX_Un
 			else if (slot == CARSLOTID_HEADLIGHT && car_type == CAR_TYPE_POPUP_HEADLIGHTS)
 				location = CarSlotAnimLocation::Hood;
 
+			int part_location = PartAnim_GetPartAnimLocation((DWORD*)ride_info->mPartsTable[slot], piece);
+			if (part_location != PARTANIM_LOCATION_UNKNOWN) location = part_location;
+
 			int state = anim_render_info ? CarAnimManager_GetLocationState(car_hash, location) : 1;
 			if (state != 1 && state != -1)
 			{
-				int anim_piece = (slot == CARSLOTID_HEADLIGHT && car_type == CAR_TYPE_POPUP_HEADLIGHTS && car_render_info->mHoodVertSplit) ? 1 : piece;
+				int anim_piece = (part_location == PARTANIM_LOCATION_UNKNOWN && slot == CARSLOTID_HEADLIGHT && car_type == CAR_TYPE_POPUP_HEADLIGHTS && car_render_info->mHoodVertSplit) ? 1 : piece;
 				bMatrix4* anim = CarRenderInfo_GetAnimatedPartMatrix(car_hash, location, anim_piece, lods[0], local_world, biased_local_world);
 				if (!anim) return 0;
 				if (slot == CARSLOTID_TRUNK) trunk_matrix = anim;
@@ -4151,7 +4209,7 @@ int __fastcall CarRenderInfo_Render(CarRenderInfo* car_render_info, void* EDX_Un
 		}
 		const int num_comps = CARSLOTID_TRUNK_AUDIO_COMP_11 - CARSLOTID_TRUNK_AUDIO_COMP_0 + 1;
 		bMatrix4* comp_world = eFrameMallocMatrix(num_comps);
-		ePositionMarker** markers = CarRenderInfo_TrunkAudioCompMarkers(car_render_info);
+		ePositionMarker** markers = car_render_info->TrunkAudioCompMarkers;
 		for (int c = 0; comp_world && c < num_comps; c++)
 		{
 			if (!markers[c]) continue;
@@ -4206,7 +4264,7 @@ void __fastcall CarRenderInfo_RenderFast(CarRenderInfo* car_render_info, void* E
 	elResetLightContext(base_light_context);
 	elSetupLights(base_light_context, shaper_lights, world_position, nullptr, hack_man_matrix, view);
 	elCloneLightContext(light_context, cpy_local_world, hack_man_matrix, &camera_world_position, view, base_light_context);
-	CarRenderInfo_AmbientColour(car_render_info) = *(bVector3*)LightContext_Lights(light_context);
+	car_render_info->AmbientColour = *(bVector3*)LightContext_Lights(light_context);
 	if (racing) eAddDynamicLightPack((DWORD*)car_render_info->CarLights);
 	if (PrintQueryLightMat) PrintLightQuery = 0;
 

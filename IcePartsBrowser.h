@@ -98,12 +98,27 @@ void __fastcall IcePartsBrowser_RefreshHeader(DWORD* IcePartsBrowser, void* EDX_
 	RefreshDetailsPane(FEPkg, IcePartsBrowser + 21, IcePartsBrowser + 20, (DWORD*)IcePartsBrowser[23]);
 }
 
+void __fastcall IcePartsBrowser_Scroll_RefreshHeader(DWORD* IcePartsBrowser, void* EDX_Unused)
+{
+	DWORD* CategoryNode = (DWORD*)IcePartsBrowser[68];
+	if (CategoryNode && (CategoryNode[18] == CARSLOTID_UL_EXHAUST_FLAME || CategoryNode[18] == CARSLOTID_UL_TIRE_SMOKE))
+		AcidEffectSystem_KillAllActiveEffects((void*)0x8357E0); // WorldEffects
+
+	IcePartsBrowser_RefreshHeader(IcePartsBrowser, EDX_Unused);
+}
+
 void __fastcall IcePartsBrowser_DoTheAnimation(DWORD* IcePartsBrowser, void* EDX_Unused, int location, bool on)
 {
     // Do custom animations
     DWORD* CategoryNode = (DWORD*)IcePartsBrowser[68];
     if (CategoryNode)
     {
+		if (CategoryNode[18] == CARSLOTID_HOOD)
+		{
+			IcePartsBrowser_DoTheAnimation_Game(IcePartsBrowser, location, on);
+			return;
+		}
+
 		GetAndDoFEPartAnim(CategoryNode[18], on, 1.0f);
     }
 }
@@ -297,30 +312,43 @@ void __fastcall IcePartsBrowser_BuildPartsList(DWORD* IcePartsBrowser, void* EDX
 	}
 }
 
+void IcePartsBrowser_TriggerSpecialEffect(int CarSlotID)
+{
+	switch (CarSlotID)
+	{
+	case CARSLOTID_UL_EXHAUST_FLAME:
+		FETriggerCarEffect(CARFX_NITRO, 1.0f, TERRAIN_TYPE_NONE);
+		break;
+	case CARSLOTID_UL_TIRE_SMOKE:
+		for (int pos = CARFXPOS_TIRE_FL; pos <= CARFXPOS_TIRE_RL; pos++)
+		{
+			FETriggerCarEffect(CARFX_SKID_SMOKE, 1.0f, TERRAIN_TYPE_ROAD | (pos << 16));
+			FETriggerCarEffect(CARFX_TIRE_SPEW, 1.0f, TERRAIN_TYPE_ROAD | (pos << 16));
+		}
+		break;
+	}
+}
+
 void __fastcall IcePartsBrowser_NotificationMessage(DWORD* IcePartsBrowser, void* EDX_Unused, DWORD message, DWORD* fe_obj, DWORD param1, DWORD param2)
 {
 	DWORD* CategoryNode = (DWORD*)IcePartsBrowser[68];
 	int CarSlotID = -1;
 	if (CategoryNode) CarSlotID = CategoryNode[18];
 
-	if (message == CT_bStringHash("PAD_BUTTON1"))
+	if (CarSlotID == CARSLOTID_UL_EXHAUST_FLAME || CarSlotID == CARSLOTID_UL_TIRE_SMOKE)
 	{
-		if (CarSlotID == CARSLOTID_UL_EXHAUST_FLAME)
+		if (message == CT_bStringHash("PAD_BUTTON1"))
 		{
-			FETriggerCarEffect(CARFX_NITRO, 1.0f, TERRAIN_TYPE_NONE);
+			if (IceHelpBarButton1Clicked) IceSpecialEffectLooping = !IceSpecialEffectLooping; // help bar button: on/off
+			else if (IceSpecialEffectLooping) IceSpecialEffectLooping = false;                // C while on: off, like NOS Purge
+			else IcePartsBrowser_TriggerSpecialEffect(CarSlotID);                             // C: one shot
 		}
+		else if (message == 0xC98356BA) // browser tick: NOS Purge re-triggers its effect here (0x5692DB)
+		{
+			if (*((BYTE*)IcePartsBrowser + 276)) IceSpecialEffectLooping = false; // the browser is leaving
+			else if (IceSpecialEffectLooping) IcePartsBrowser_TriggerSpecialEffect(CarSlotID);
+		}
+	}
 
-		if (CarSlotID == CARSLOTID_UL_TIRE_SMOKE)
-		{
-			FETriggerCarEffect(CARFX_SKID_SMOKE, 1.0f, TERRAIN_TYPE_ROAD);
-			FETriggerCarEffect(CARFX_TIRE_SPEW, 1.0f, TERRAIN_TYPE_ROAD);
-		}
-		
-		goto Game;
-	}
-	else
-	{
-		Game:
-		IcePartsBrowser_NotificationMessage_Game(IcePartsBrowser, message, fe_obj, param1, param2);
-	}
+	IcePartsBrowser_NotificationMessage_Game(IcePartsBrowser, message, fe_obj, param1, param2);
 }

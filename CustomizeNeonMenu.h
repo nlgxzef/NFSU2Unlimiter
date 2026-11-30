@@ -19,6 +19,13 @@ void __fastcall CustomizeNeonMenu_DoSpecialScroll(DWORD* CustomizeNeonMenu, void
 
 void __fastcall CustomizeNeonMenu_NotificationMessage(DWORD* CustomizeNeonMenu, void* EDX_Unused, DWORD message, DWORD *fe_obj, DWORD param1, DWORD param2)
 {
+    if (message == CT_bStringHash("PAD_BACK") && !*((BYTE*)CustomizeNeonMenu + 345))
+    {
+        DWORD* NeonSelection = (DWORD*)CustomizeNeonMenu[22];
+        char const* BrowserPackage = NeonSelection ? *(char const**)((BYTE*)NeonSelection + 88) : 0;
+        if (BrowserPackage && FEngIsPackagePushed(BrowserPackage)) return;
+    }
+
     if (!*((BYTE*)CustomizeNeonMenu + 345))
         IconScrollerMenu_NotificationMessage(CustomizeNeonMenu, message, fe_obj, param1, param2);
 
@@ -79,6 +86,7 @@ void __fastcall CustomizeNeonMenu_NotificationMessage(DWORD* CustomizeNeonMenu, 
             {
                 FEngSetVisible_Pkg((char*)CustomizeNeonMenu[1], CT_bStringHash("U2_ICON_HIGHLIGHT"));
                 *((BYTE*)CustomizeNeonMenu + 345) = 0;
+                CustomizeNeonMenu_DoSpecialScroll(CustomizeNeonMenu, EDX_Unused, (DWORD*)CustomizeNeonMenu[22], 0);
                 *((BYTE*)CustomizeNeonMenu + 123) = 1;
                 CarViewer_StopLookingAtParts(0, 1);
                 IconScrollerMenu_StopDim(CustomizeNeonMenu);
