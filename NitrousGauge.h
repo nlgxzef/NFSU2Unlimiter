@@ -1,19 +1,33 @@
 #pragma once
 
-DWORD*(__thiscall* NitrousGauge_ctor_Game)(DWORD* NitrousGauge, char const* PackageName, int player_num) = (DWORD*(__thiscall*)(DWORD*, char const*, int))0x4F6A90;
-DWORD* __fastcall NitrousGauge_ctor_Hook(DWORD* NitrousGauge, void* EDX_Unused, char const* PackageName, int player_num)
+struct NitrousGauge
 {
-	DWORD* result = NitrousGauge_ctor_Game(NitrousGauge, PackageName, player_num);
+	BYTE _pad000[0x20];
+	FEObject* pNosMeter;
+	BYTE _pad024[0x8];
+	unsigned int Colour;
+	unsigned int Colour2;
+	BYTE _pad034[0x4];
+};
+static_assert(sizeof(NitrousGauge) == 0x38, "NitrousGauge size");
+static_assert(offsetof(NitrousGauge, pNosMeter) == 0x20, "NitrousGauge::pNosMeter");
+static_assert(offsetof(NitrousGauge, Colour) == 0x2C, "NitrousGauge::Colour");
+static_assert(offsetof(NitrousGauge, Colour2) == 0x30, "NitrousGauge::Colour2");
+
+DWORD*(__thiscall* NitrousGauge_ctor_Game)(DWORD* NitrousGauge, char const* PackageName, int player_num) = (DWORD*(__thiscall*)(DWORD*, char const*, int))0x4F6A90;
+DWORD* __fastcall NitrousGauge_ctor_Hook(NitrousGauge* gauge, void* EDX_Unused, char const* PackageName, int player_num)
+{
+	DWORD* result = NitrousGauge_ctor_Game((DWORD*)gauge, PackageName, player_num);
 
 	// Change color of Nitrous Gauge based on Exhaust Flame color
-	DWORD* DriverInfo = RaceParameters_GetDriverInfoByPlayerNumber((DWORD*)_TheRaceParameters, player_num);
-	if (DriverInfo)
+	DriverInfo* driver = RaceParameters_GetDriverInfoByPlayerNumber((DWORD*)_TheRaceParameters, player_num);
+	if (driver)
 	{
-		DWORD* ride = DriverInfo + 4; // Get RideInfo from DriverInfo
+		RideInfo* ride = driver->GetRideInfo();
 		if (ride)
 		{
 			DWORD* Part = RideInfo_GetPart(ride, CARSLOTID_UL_EXHAUST_FLAME); // get Exhaust Flame
-			if (Part && Part[0] != CT_bStringHash("VINYL_L1_COLOR01")) // First color is unused
+			if (Part && ((CarPart*)Part)->PartNameHash != CT_bStringHash("VINYL_L1_COLOR01")) // First color is unused
 			{
 
 				BYTE r = Clamp(CarPart_GetAppliedAttributeUParam(Part, CT_bStringHash("RED"), 0), 0, 255);
@@ -21,17 +35,12 @@ DWORD* __fastcall NitrousGauge_ctor_Hook(DWORD* NitrousGauge, void* EDX_Unused, 
 				BYTE b = Clamp(CarPart_GetAppliedAttributeUParam(Part, CT_bStringHash("BLUE"), 0xFA), 0, 255);
 				BYTE a = 0x96; // Default alpha
 
-				((BYTE*)NitrousGauge)[0x2C] = b/2;
-				((BYTE*)NitrousGauge)[0x2D] = g/2;
-				((BYTE*)NitrousGauge)[0x2E] = r/2;
-				((BYTE*)NitrousGauge)[0x2F] = a;
-				((BYTE*)NitrousGauge)[0x30] = b;
-				((BYTE*)NitrousGauge)[0x31] = g;
-				((BYTE*)NitrousGauge)[0x32] = r;
-				((BYTE*)NitrousGauge)[0x33] = a;
+				// BGRA, the dim colour at half brightness
+				gauge->Colour = (b / 2) | ((g / 2) << 8) | ((r / 2) << 16) | ((unsigned int)a << 24);
+				gauge->Colour2 = b | (g << 8) | (r << 16) | ((unsigned int)a << 24);
 
 				// Fix color of NOS_LINE object
-				FEngSetColor((DWORD*)NitrousGauge[8], NitrousGauge[11]);
+				FEngSetColor((DWORD*)gauge->pNosMeter, gauge->Colour);
 			}
 		}
 	}

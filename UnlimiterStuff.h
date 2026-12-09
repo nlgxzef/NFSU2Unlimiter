@@ -13,7 +13,7 @@ bool PresetCarsInCustomize, PresetCarsInQuickRace, PresetCarsInOnline, ShowPrese
 bool CopCarsCategory, TrafficCarsCategory, ShowCarNamesEverywhere, ShowDebugCarCustomize;
 bool CarRenderInfoRenderRewrite, RenderRewriteFullWheelCamber, RenderRewriteCamberPushDownFromCamber, RenderRewriteBrakeCamberOnCopy, RenderRewriteWheelPivotUsesFallbackWidth, RenderRewriteStockMirrorsPerDoor, RenderRewriteNoDamagedPartAlloc, RenderRewriteFastAllPieces, RenderRewriteNoEdgeOnTireLOD;
 
-bool AllNewCarsInitiallyUnlocked, AllNewCarsCanBeDrivenByAI, DisappearingWheelsFix, ExpandMemoryPools, AddOnOpponentsPartsFix, WorldCrashFixes, EnableFNGFixes, CabinNeonFix, CFDoorsFix, RaceEngageDialogFix, RandomNameHook, ExtendFeCarLimits, DisableTextureReplacement, DisableMaterialBasedReplacement, DisableLightFlareColors, DisableExhaustFlameAndTireSmoke, ExportCameraInfoIni, StreamingTrafficCarManagerFix, NOSGaugeColorFromExhaustFlame, PlayerTrafficCarFix;
+bool AllNewCarsInitiallyUnlocked, AllNewCarsCanBeDrivenByAI, DisappearingWheelsFix, ExpandMemoryPools, AddOnOpponentsPartsFix, WorldCrashFixes, EnableFNGFixes, CabinNeonFix, CFDoorsFix, RaceEngageDialogFix, RandomNameHook, ExtendFeCarLimits, DisableTextureReplacement, DisableMaterialBasedReplacement, DisableLightFlareColors, DisableExhaustFlameAndTireSmoke, ExportCameraInfoIni, StreamingTrafficCarManagerFix, NOSGaugeColorFromExhaustFlame, PlayerTrafficCarFix, DisableExtraPositionMarkers;
 
 BYTE RandomlyChooseableCarConfigsNorthAmerica[256], RandomlyChooseableCarConfigsRestOfWorld[256], RandomlyChooseableSUVs[256], CarLotUnlockData[256] = { 0 };
 int UnlockedAtBootQuickRaceNorthAmerica[256], UnlockedAtBootQuickRaceRestOfWorld[256], PerfConfigTables[512];
@@ -83,6 +83,7 @@ char AttachmentNameBuf[64];
 #include "CodeCaves.h"
 #include "Game.h"
 #include "NetCarData.h"
+#include "ExtraPositionMarkers.h"
 
 int Init()
 {
@@ -175,6 +176,7 @@ int Init()
 	DisableMaterialBasedReplacement = mINI_ReadInteger(Settings, "Debug", "DisableMaterialBasedReplacement", 0) != 0;
 	DisableLightFlareColors = mINI_ReadInteger(Settings, "Debug", "DisableLightFlareColors", 0) != 0;
 	DisableExhaustFlameAndTireSmoke = mINI_ReadInteger(Settings, "Debug", "DisableExhaustFlameAndTireSmoke", 0) != 0;
+	DisableExtraPositionMarkers = mINI_ReadInteger(Settings, "Debug", "DisableExtraPositionMarkers", 0) != 0;
 	UseUnlimiterEmitter = mINI_ReadInteger(Settings, "Debug", "DisableUnlimiterEmitter", 0) == 0;
 	ForceLightFlaresOn = mINI_ReadInteger(Settings, "Debug", "ForceLightFlaresOn", 0);
 	ExportCameraInfoIni = mINI_ReadInteger(Settings, "Debug", "ExportCameraInfo", 0) != 0;
@@ -187,8 +189,8 @@ int Init()
 	// Fix car lot unlock crash
 	for (TheCounter = 0; TheCounter < 256; TheCounter++) CarLotUnlockData[TheCounter] = 1; // fill with 1s
 	injector::MakeRangedNOP(0x513C5A, 0x513C6C, true); // disable game's own array
-	injector::MakeJMP(0x513CD5, CarLotFixCodeCaveWrite, true); // PlayerCareerState::BuildUnlockedCareerCarList
-	injector::MakeJMP(0x513CF0, CarLotFixCodeCaveRead, true);
+	injector::MakeJMP(0x513CD5, PlayerCareerState_BuildUnlockedCareerCarList_CarLotFixWriteCodeCave, true); // PlayerCareerState::BuildUnlockedCareerCarList
+	injector::MakeJMP(0x513CF0, PlayerCareerState_BuildUnlockedCareerCarList_CarLotFixReadCodeCave, true);
 
 	if (AllNewCarsInitiallyUnlocked)
 	{
@@ -206,7 +208,7 @@ int Init()
 	injector::WriteMemory(0x5B6B33, PerfConfigTables, true); // RidePhysicsInfo::MatchPerformance
 	injector::WriteMemory(0x5B6B99, PerfConfigTables, true); // RidePhysicsInfo::MatchPerformance
 	injector::WriteMemory(0x59946E, PerfConfigTables + 511, true); // LoaderPerformanceConfigChunk
-	injector::MakeJMP(0x5994BB, PerformanceConfigFixCodeCave, true); // LoaderPerformanceConfigChunk, Fill up empty space by copying the values over to work around the crash
+	injector::MakeJMP(0x5994BB, LoaderPerformanceConfigChunk_PerformanceConfigFixCodeCave, true); // LoaderPerformanceConfigChunk, Fill up empty space by copying the values over to work around the crash
 
 	// Fix Invisible Wheels
 	if (DisappearingWheelsFix) injector::WriteMemory<BYTE>(0x60c5a9, 0x01, true); // CarPartCuller::CullParts
@@ -225,7 +227,7 @@ int Init()
 	// Extra Customization
 	// Body shop
 	injector::MakeCALL(0x54FAFB, PartSelectionScreen_SetupBodyShop, true); // PartSelectionScreen::Setup
-	injector::MakeJMP(0x566B7A, WidebodyWarningCodeCave, true); // PartSelectionScreen::NotificationMessage
+	injector::MakeJMP(0x566B7A, PartSelectionScreen_NotificationMessage_WidebodyWarningCodeCave, true); // PartSelectionScreen::NotificationMessage
 
 	// Specialties shop & Trunk Audio
 	injector::MakeCALL(0x55C097, IceSelectionScreen_Setup, true); // IceSelectionScreen::IceSelectionScreen
@@ -355,7 +357,7 @@ int Init()
 	}
 	
 	// Fix double message while changing colors for Decals (now done in NotificationMessage by adding PAD_BUTTON1_RELEASED message response to make it trigger for a 3rd time)
-	//injector::MakeJMP(0x56BE1D, DoubleMessageFixCodeCave_ChooseDecalScreen_ToggleColors, true); // ChooseDecalScreen::NotificationMessage
+	//injector::MakeJMP(0x56BE1D, ChooseDecalScreen_NotificationMessage_DoubleMessageFixCodeCave, true); // ChooseDecalScreen::NotificationMessage
 
 	// Add details pane for Spinners
 	injector::WriteMemory(0x79D8A8, &ChooseSpinnerBrand_NotificationMessage, true); // ChooseSpinnerBrand::vtable
@@ -409,6 +411,9 @@ int Init()
 	// Hook RideInfo_UpdatePartsEnabled (31 references)
 	injector::MakeJMP(0x61BCD0, RideInfo_UpdatePartsEnabled, true);
 
+	// Slot type overrides from part attributes (MAINOVERRIDE_ / STOCKOVERRIDE_)
+	injector::MakeCALL(0x61B991, SlotOverride_GetTypesFromSlot, true); // CarPartDatabase::NewGetCarPart
+
 	// Hook RideInfo_SetStockParts (8 references)
 	injector::MakeJMP(0x637040, RideInfo_SetStockParts, true);
 
@@ -451,8 +456,8 @@ int Init()
 	injector::MakeCALL(0x4A55F7, FindPartCameraInfo, true); // CarOrbiter::SetLookatPart
 	injector::MakeCALL(0x4A5BF7, FindPartCameraInfo, true); // GarageMainScreen::SetAutoRotateParams
 	injector::MakeNOP(0x4D8524, 2, true); // GarageMainScreen::HandleTick, update static camera with every car change instead of only SUV<-->Sedan
-	injector::MakeJMP(0x4D855B, StaticCameraInfoCodeCave_GarageMainScreen_HandleTick, true);
-	injector::MakeJMP(0x4EAF13, StaticCameraInfoCodeCave_GarageMainScreen_ctor, true);
+	injector::MakeJMP(0x4D855B, GarageMainScreen_HandleTick_StaticCameraInfoCodeCave, true);
+	injector::MakeJMP(0x4EAF13, GarageMainScreen_ctor_StaticCameraInfoCodeCave, true);
 
 	// Add Powder Coat and High Heat categories to Body Paint
 	injector::MakeJMP(0x55D0D0, ChoosePaintScreen_ScrollPaintTypes, true); // 3 references
@@ -468,7 +473,7 @@ int Init()
 	injector::MakeCALL(0x61ACD0, CarRenderInfo_RenderNeon, true); // RenderFrontEndCarNeon
 	injector::MakeCALL(0x61B26E, CarRenderInfo_RenderNeon, true); // RenderCarNeon
 	//injector::MakeJMP(0x61548A, CarRenderInfoAttributesCodeCave, true); // CarRenderInfo::UpdateCarReplacementTextures
-	injector::MakeJMP(0x6304C4, ShowEngineAttrCodeCave, true); // CarRenderInfo::Render
+	injector::MakeJMP(0x6304C4, CarRenderInfo_Render_ShowEngineAttrCodeCave, true); // CarRenderInfo::Render
 
 	// CarRenderInfoExtra
 	hb_CarRenderInfo_ctor.fun = injector::MakeCALL(0x63A5DE, CarRenderInfo_ctor_Hook, true).get(); // Car::InitRenderInfo
@@ -482,7 +487,7 @@ int Init()
 	//injector::MakeCALL(0x61B67C, IsUG1_Hash, true); // CarPartDatabase::GetCarPartDirect
 	//injector::MakeCALL(0x61B686, IsUG2_Hash, true); // CarPartDatabase::GetCarPartDirect
 	//injector::MakeRangedNOP(0x61B68E, 0x61B6BA, true);
-	//injector::MakeJMP(0x61B68E, IsSUV_UnInlineCodeCave, true); // CarPartDatabase::GetCarPartDirect
+	//injector::MakeJMP(0x61B68E, CarPartDatabase_GetCarPartDirect_IsSUVUnInlineCodeCave, true); // CarPartDatabase::GetCarPartDirect
 
 	// (un)Sync Visual Parts With Physics
 	// Engine & Brakes
@@ -515,7 +520,7 @@ int Init()
 		injector::MakeCALL(0x63205D, GetTempCarSkinTextures, true); // GetUsedCarTextureInfo
 		injector::WriteMemory<DWORD>(0x6336BE, 0x608, true); // LoadedWheel::LoadedWheel, Separate rear rims and fix them in game
 		injector::WriteMemory(0x79CA80, &ChooseRimBrand_NotificationMessage, true); // ChooseRimBrand::NotificationMessage, add messages for "Same As" options
-		injector::MakeJMP(0x6277FD, RearWheelLightMaterialCodeCave, true); // CarRenderInfo::Render
+		injector::MakeJMP(0x6277FD, CarRenderInfo_Render_RearWheelLightMaterialCodeCave, true); // CarRenderInfo::Render
 
 		injector::MakeJMP(0x61C280, RideInfo_SetCompositeNameHash, true); // RideInfo::SetCompositeNameHash, 16 references
 		injector::MakeJMP(0x6274CE, CarRenderInfo_Render_RearSpinnerCodeCave, true); // CarRenderInfo::Render, draw spinners when only the rear rims have them
@@ -676,7 +681,7 @@ int Init()
 		injector::MakeCALL(0x61AFE1, CarRenderInfo_RenderFlaresOnCar, true); // RenderFlares
 		injector::MakeCALL(0x61B1A2, CarRenderInfo_RenderFlaresOnCar, true); // RenderFlares
 
-		hb_eRenderLightFlare.fun = injector::MakeJMP(0x6159DE, RenderLightFlareCodeCave, true).get(); // CarRenderInfo::RenderFlaresOnCar
+		hb_eRenderLightFlare.fun = injector::MakeJMP(0x6159DE, CarRenderInfo_RenderFlaresOnCar_RenderLightFlareCodeCave, true).get(); // CarRenderInfo::RenderFlaresOnCar
 	}
 
 	if (!DisableExhaustFlameAndTireSmoke)
@@ -693,8 +698,8 @@ int Init()
 	// Fix Cabin Neon
 	if (CabinNeonFix)
 	{
-		injector::MakeJMP(0x6227C8, CabinNeonFixCodeCave1, true); // CarRenderInfo::Render
-		injector::MakeJMP(0x622BD9, CabinNeonFixCodeCave2, true); // CarRenderInfo::Render
+		injector::MakeJMP(0x6227C8, CarRenderInfo_Render_CabinNeonFixCodeCave1, true); // CarRenderInfo::Render
+		injector::MakeJMP(0x622BD9, CarRenderInfo_Render_CabinNeonFixCodeCave2, true); // CarRenderInfo::Render
 	}
 
 	// Fix Carbon Fiber Doors
@@ -704,12 +709,15 @@ int Init()
 		injector::WriteMemory(0x6231FD, 0x3C0, true); // CarRenderInfo::Render, read CarbonFiberDoor instead of CarbonFiberWidebody
 	}
 
+	// Carbon fibre links: fender/quarter follow the carbon body kit, CARBONFIBRE_<SOURCE> part attributes
+	injector::MakeJMP(0x634E63, CarRenderInfo_UpdateCarParts_CarbonCodeCave, true); // CarRenderInfo::UpdateCarParts
+
 	// Player and AI racer cars of a traffic car type
 	if (PlayerTrafficCarFix)
 	{
-		injector::MakeJMP(0x57F6A2, PlayerTrafficCarFixCodeCave_TrackLoader_LoadHandler, true); // TrackLoader::LoadHandler
-		injector::MakeJMP(0x412C7C, PlayerTrafficCarFixCodeCave_StreamingTrafficCarManager_SetInitialDesiredCarTypes, true); // StreamingTrafficCarManager::SetInitialDesiredCarTypes
-		injector::MakeJMP(0x4201A2, PlayerTrafficCarFixCodeCave_StreamingTrafficCarManager_UnloadEverything, true); // StreamingTrafficCarManager::UnloadEverything
+		injector::MakeJMP(0x57F6A2, TrackLoader_LoadHandler_PlayerTrafficCarFixCodeCave, true); // TrackLoader::LoadHandler
+		injector::MakeJMP(0x412C7C, StreamingTrafficCarManager_SetInitialDesiredCarTypes_PlayerTrafficCarFixCodeCave, true); // StreamingTrafficCarManager::SetInitialDesiredCarTypes
+		injector::MakeJMP(0x4201A2, StreamingTrafficCarManager_UnloadEverything_PlayerTrafficCarFixCodeCave, true); // StreamingTrafficCarManager::UnloadEverything
 	}
 
 	// Fix WorldChallenges Crash
@@ -729,20 +737,24 @@ int Init()
 	}
 
 	// CarRenderInfo::Render game
-	injector::MakeJMP(0x6253ED, LinkLicensePlateToTrunkCodeCave, true); // LinkLicensePlateToTrunk
-	injector::MakeCALL(0x635021, CarRenderInfo_GetBaseMarkerCodeCave, true); // LinkSpoiler, CarRenderInfo::UpdateCarParts
-	injector::MakeCALL(0x635033, CarRenderInfo_GetBaseMarkerCodeCave, true); // LinkRoofScoopToRoof, CarRenderInfo::UpdateCarParts
+	injector::MakeJMP(0x6253ED, CarRenderInfo_Render_LinkLicensePlateToTrunkCodeCave, true); // LinkLicensePlateToTrunk
+	injector::MakeCALL(0x635021, CarRenderInfo_UpdateCarParts_GetBaseMarkerCodeCave, true); // LinkSpoiler, CarRenderInfo::UpdateCarParts
+	injector::MakeCALL(0x635033, CarRenderInfo_UpdateCarParts_GetBaseMarkerCodeCave, true); // LinkRoofScoopToRoof, CarRenderInfo::UpdateCarParts
 	injector::MakeRangedNOP(0x6359AC, 0x6359B2, true);
-	injector::MakeJMP(0x6359AC, CarRenderInfo_GetCabinNeonModelCodeCave, true); // LinkCabinNeonToRoof, CarRenderInfo::UpdateCarParts
+	injector::MakeJMP(0x6359AC, CarRenderInfo_UpdateCarParts_GetCabinNeonModelCodeCave, true); // LinkCabinNeonToRoof, CarRenderInfo::UpdateCarParts
 	injector::MakeCALL(0x62331B, ShowTrunkUnderInFE, true); // ShowTrunkUnderInFE
 	injector::MakeCALL(0x623479, LinkRearWindowDecalToTrunk, true); // LinkRearWindowDecalToTrunk
 	//injector::MakeCALL(0x615817, RemoveCentreBrakeWithCustomSpoiler, true); // RemoveCentreBrakeWithCustomSpoiler
-	injector::MakeJMP(0x615817, RemoveCentreBrakeWithCustomSpoilerCodeCave, true); // RemoveCentreBrakeWithCustomSpoiler
+	injector::MakeJMP(0x615817, CarRenderInfo_RenderFlaresOnCar_RemoveCentreBrakeWithCustomSpoilerCodeCave, true); // RemoveCentreBrakeWithCustomSpoiler
+	injector::MakeJMP(0x6211EC, CarRenderInfo_Render_ForceLODACodeCave, true); // ForceLODA (CarRenderInfo::Render)
+	injector::MakeJMP(0x616795, CarRenderInfo_RenderFast_ForceLODACodeCave, true); // ForceLODA (CarRenderInfo::RenderFast)
+	injector::MakeJMP(0x617511, CarRenderInfo_RenderFast_MarkerPartsCodeCave, true); // exhaust tips and license plates on markers (CarRenderInfo::RenderFast)
 	//injector::MakeCALL(0x623155, HasSunroof, true);
 	injector::MakeJMP(0x60C854, HasSunroofCodeCave, true); // HasSunroof
 	injector::MakeJMP(0x623458, CarRenderInfo_Render_AnimLocationForExtraAttachmentCodeCave, true);
 	injector::MakeJMP(0x6234AE, CarRenderInfo_Render_PartAnimLocationCodeCave, true); // the part's ANIM_LOCATION after every slot rule
 	injector::MakeJMP(0x62355A, CarRenderInfo_Render_PartAnimPieceCodeCave, true); // and its own animation piece
+	injector::MakeJMP(0x623197, CarRenderInfo_Render_CarbonMaterialCodeCave, true); // carbon material for CARBONFIBRE_<SOURCE> / fender / quarter
 
 	// CarRenderInfo::Render rewrite
 	if (CarRenderInfoRenderRewrite)
@@ -785,7 +797,7 @@ int Init()
 	if (AddOnOpponentsPartsFix)
 	{
 		injector::MakeRangedNOP(0x63764E, 0x637654, true); // RideInfo::BuildRandomRide
-		injector::MakeJMP(0x63764E, BuildRandomRideCodeCave, true);
+		injector::MakeJMP(0x63764E, RideInfo_BuildRandomRideCodeCave, true);
 	}
 
 	// Clone objects in FNG where needed
@@ -861,5 +873,6 @@ int Init()
 		ExportCameraInfo();
 	}
 
+	if (!DisableExtraPositionMarkers) ExtraPositionMarkers_Init();
 	return 0;
 }

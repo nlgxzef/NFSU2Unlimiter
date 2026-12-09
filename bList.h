@@ -145,6 +145,15 @@ struct bList
 		return TraversebList(nullptr);
 	}
 
+	// bList::GetNode (0x43BE60): the id-th node (0 based), or the list head if there are fewer
+	bNode* GetNode(int id)
+	{
+		bNode* node = HeadNode.Next;
+		for (int i = 0; node != &HeadNode && i != id; ++i)
+			node = node->Next;
+		return node;
+	}
+
 	int TraversebList(bNode* match_node)
 	{
 		bNode* next = HeadNode.Next;

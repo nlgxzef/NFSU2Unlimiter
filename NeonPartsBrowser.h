@@ -3,9 +3,9 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 
-void __fastcall NeonPartsBrowser_RefreshHeader(DWORD* NeonPartsBrowser, void* EDX_Unused)
+void __fastcall NeonPartsBrowser_RefreshHeader(NeonPartsBrowser* browser, void* EDX_Unused)
 {
-	NeonPartsBrowser_RefreshHeader_Game(NeonPartsBrowser);
+	NeonPartsBrowser_RefreshHeader_Game(browser);
 
-	RefreshDetailsPane((char const*)NeonPartsBrowser[1], NeonPartsBrowser + 21, NeonPartsBrowser + 20, (DWORD*)NeonPartsBrowser[23]);
+	RefreshDetailsPane(browser->PackageName, &browser->Parts);
 }

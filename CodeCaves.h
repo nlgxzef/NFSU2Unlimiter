@@ -1,6 +1,6 @@
 #pragma once
 
-void __declspec(naked) CarLotFixCodeCaveWrite()
+void __declspec(naked) PlayerCareerState_BuildUnlockedCareerCarList_CarLotFixWriteCodeCave()
 {
 	_asm
 	{
@@ -15,7 +15,7 @@ void __declspec(naked) CarLotFixCodeCaveWrite()
 	}
 }
 
-void __declspec(naked) CarLotFixCodeCaveRead()
+void __declspec(naked) PlayerCareerState_BuildUnlockedCareerCarList_CarLotFixReadCodeCave()
 {
 	_asm
 	{
@@ -35,7 +35,7 @@ void __declspec(naked) CarLotFixCodeCaveRead()
 	}
 }
 
-void __declspec(naked) PerformanceConfigFixCodeCave()
+void __declspec(naked) LoaderPerformanceConfigChunk_PerformanceConfigFixCodeCave()
 {
 	_asm mov eax, 1;
 	_asm pushad;
@@ -65,7 +65,7 @@ int IsSUV_Hash(DWORD CarTypeNameHash)
 	return IsSUV(GetCarTypeIDFromHash(CarTypeNameHash));
 }
 
-void __declspec(naked) IsSUV_UnInlineCodeCave()
+void __declspec(naked) CarPartDatabase_GetCarPartDirect_IsSUVUnInlineCodeCave()
 {
 	_asm
 	{
@@ -83,34 +83,34 @@ void __declspec(naked) IsSUV_UnInlineCodeCave()
 #define DRIVER_TYPE_TRAFFIC 3
 
 // TrackLoader::LoadHandler: load every driver's car except real traffic drivers
-void __declspec(naked) PlayerTrafficCarFixCodeCave_TrackLoader_LoadHandler()
+void __declspec(naked) TrackLoader_LoadHandler_PlayerTrafficCarFixCodeCave()
 {
 	_asm
 	{
-		cmp dword ptr[ecx + eax + 0x844], 2 // CarTypeInfo::UsageType == traffic
+		cmp [ecx + eax]CarTypeInfo.UsageType, 2 // traffic
 		jne LoadCar
-		cmp dword ptr[esi + 4], DRIVER_TYPE_TRAFFIC // DriverInfo::Type
+		cmp [esi]DriverInfo.DriverType, DRIVER_TYPE_TRAFFIC
 		jne LoadCar
 
 		push 0x57F6E8 // skip, the traffic manager loads it
 		retn
 
 		LoadCar :
-		lea edx, [esi + 0x10] // DriverInfo::Ride
+		lea edx, [esi]DriverInfo.CurrentRideInfoData
 			push 0x57F6AF
 			retn
 	}
 }
 
 // StreamingTrafficCarManager::SetInitialDesiredCarTypes: give traffic car types to traffic drivers only
-void __declspec(naked) PlayerTrafficCarFixCodeCave_StreamingTrafficCarManager_SetInitialDesiredCarTypes()
+void __declspec(naked) StreamingTrafficCarManager_SetInitialDesiredCarTypes_PlayerTrafficCarFixCodeCave()
 {
 	_asm
 	{
 		mov dword ptr[esp + 0x18], ebx // original instruction (DriverInfo)
-		cmp dword ptr[eax + edx + 0x844], 2
+		cmp [eax + edx]CarTypeInfo.UsageType, 2
 		jne NotTraffic
-		cmp dword ptr[ebx + 4], DRIVER_TYPE_TRAFFIC
+		cmp [ebx]DriverInfo.DriverType, DRIVER_TYPE_TRAFFIC
 		jne NotTraffic
 
 		push 0x412C8E
@@ -123,13 +123,13 @@ void __declspec(naked) PlayerTrafficCarFixCodeCave_StreamingTrafficCarManager_Se
 }
 
 // StreamingTrafficCarManager::UnloadEverything: reset traffic drivers' rides only
-void __declspec(naked) PlayerTrafficCarFixCodeCave_StreamingTrafficCarManager_UnloadEverything()
+void __declspec(naked) StreamingTrafficCarManager_UnloadEverything_PlayerTrafficCarFixCodeCave()
 {
 	_asm
 	{
-		cmp dword ptr[eax + ecx + 0x844], 2
+		cmp [eax + ecx]CarTypeInfo.UsageType, 2
 		jne NotTraffic
-		cmp dword ptr[edi + 4], DRIVER_TYPE_TRAFFIC
+		cmp [edi]DriverInfo.DriverType, DRIVER_TYPE_TRAFFIC
 		jne NotTraffic
 
 		push 0x4201AC // RideInfo = DummyRideInfo

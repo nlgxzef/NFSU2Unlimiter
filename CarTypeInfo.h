@@ -116,6 +116,10 @@ struct CarTypeInfo
 		return this->GeometryFilename[0] && bFileExists(this->GeometryFilename);
 	}
 };
+static_assert(sizeof(CarTypeInfo) == 0x890, "CarTypeInfo size");
+static_assert(offsetof(CarTypeInfo, WheelOuterRadius) == 0xDC, "CarTypeInfo::WheelOuterRadius");
+static_assert(offsetof(CarTypeInfo, Index) == 0x840, "CarTypeInfo::Index");
+static_assert(offsetof(CarTypeInfo, DefaultBasePaint) == 0x84C, "CarTypeInfo::DefaultBasePaint");
 
 CarTypeInfo* CarTypeInfoArray;
 

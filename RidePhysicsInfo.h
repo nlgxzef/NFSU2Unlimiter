@@ -6,6 +6,10 @@
 #include "RidePhysicsInfoStruct.h"
 #include "RideInfo.h" // RidePhysicsInfo lives at RideInfo::mPhysics
 
+static_assert(sizeof(CompleatCarPhysicsInfo) == 0x610, "CompleatCarPhysicsInfo size");
+static_assert(offsetof(CarTypeInfo, PhysicsInfo) == 0x110, "CarTypeInfo::PhysicsInfo");
+static_assert(offsetof(CarTypeInfo, UsageType) == 0x844, "CarTypeInfo::UsageType");
+
 inline RideInfo* RidePhysicsInfo_GetRideInfo(RidePhysicsInfo* ride_physics_info)
 {
     return (RideInfo*)((BYTE*)ride_physics_info - offsetof(RideInfo, mPhysics));
@@ -14,15 +18,14 @@ inline RideInfo* RidePhysicsInfo_GetRideInfo(RidePhysicsInfo* ride_physics_info)
 
 void __fastcall RidePhysicsInfo_RebuildPhysicsInfo(RidePhysicsInfo* ride_physics_info, void* EDX_Unused, int PhysicsType, bool ShouldComputeMiscStats, float a4)
 {
-    DWORD* CarTypeInfo; // edi
+    CarTypeInfo* car_type; // edi
     float v6; // st7
     float v7; // st6
     float v8; // st7
     char v9; // cl
     int v10; // edx
     float v11; // [esp+4h] [ebp-8h]
-    float* _ccpi; // [esp+8h] [ebp-4h]
-    float CompleatCarPhysicsInfo[480];
+    CompleatCarPhysicsInfo ccpi; // copy of the car type's physics values
     float a4a; // [esp+18h] [ebp+Ch]
 
     float* PerformanceClassRange = (float*)_PerformanceClassRange;
@@ -30,10 +33,10 @@ void __fastcall RidePhysicsInfo_RebuildPhysicsInfo(RidePhysicsInfo* ride_physics
 
     if (ride_physics_info->Type != -1)
     {
-        CarTypeInfo = GetCarTypeInfo(ride_physics_info->Type);
+        car_type = (CarTypeInfo*)GetCarTypeInfo(ride_physics_info->Type);
 
-        _ccpi = (float*)(CarTypeInfo + 68);// UnknownVectorVal + WheelPos...
-        memcpy(CompleatCarPhysicsInfo, _ccpi, 480 * sizeof(float)); // Create a copy of physics values
+        memcpy(&ccpi, &car_type->PhysicsInfo, sizeof(ccpi));
+        WheelInfo* Wheels = ccpi.BasePhysicsInfo.Wheels; // 0 fl, 1 fr, 2 rr, 3 rl
 
         // get wheel offsets from rideinfo + custom attr
         RideInfo* ride_info = RidePhysicsInfo_GetRideInfo(ride_physics_info);
@@ -44,10 +47,10 @@ void __fastcall RidePhysicsInfo_RebuildPhysicsInfo(RidePhysicsInfo* ride_physics
         // Check our custom attributes for track width
         float FrontTireOffset = 0;
         float RearTireOffset = 0;
-        float FrontTireWidth = CompleatCarPhysicsInfo[9]; // fl, 21 = fr
-        float RearTireWidth = CompleatCarPhysicsInfo[33]; // rr, 45 = rl
-        float FrontTireRadius = CompleatCarPhysicsInfo[8]; // fl, 20 = fr
-        float RearTireRadius = CompleatCarPhysicsInfo[32]; // rr, 44 = rl
+        float FrontTireWidth = Wheels[0].Width;
+        float RearTireWidth = Wheels[2].Width;
+        float FrontTireRadius = Wheels[0].Radius;
+        float RearTireRadius = Wheels[2].Radius;
 
 		bool HasWideBody = WideBodyPart && (ride_info->mPartsEnabled[CARSLOTID_WIDE_BODY] == 1);
 
@@ -76,37 +79,37 @@ void __fastcall RidePhysicsInfo_RebuildPhysicsInfo(RidePhysicsInfo* ride_physics
         
 
         // Set wheel offsets
-        CompleatCarPhysicsInfo[11] += FrontTireOffset;
-        CompleatCarPhysicsInfo[12] += FrontTireOffset;
-        CompleatCarPhysicsInfo[23] -= FrontTireOffset;
-        CompleatCarPhysicsInfo[24] -= FrontTireOffset;
-        CompleatCarPhysicsInfo[35] -= RearTireOffset;
-        CompleatCarPhysicsInfo[36] -= RearTireOffset;
-        CompleatCarPhysicsInfo[47] += RearTireOffset;
-        CompleatCarPhysicsInfo[48] += RearTireOffset;
+        Wheels[0].YRenderOffset += FrontTireOffset;
+        Wheels[0].WideBodyYRenderOffset += FrontTireOffset;
+        Wheels[1].YRenderOffset -= FrontTireOffset;
+        Wheels[1].WideBodyYRenderOffset -= FrontTireOffset;
+        Wheels[2].YRenderOffset -= RearTireOffset;
+        Wheels[2].WideBodyYRenderOffset -= RearTireOffset;
+        Wheels[3].YRenderOffset += RearTireOffset;
+        Wheels[3].WideBodyYRenderOffset += RearTireOffset;
 
 		// Set tire widths
         if (FrontTireWidth != -1.0f)
         {
-            CompleatCarPhysicsInfo[9] = FrontTireWidth; // fl
-            CompleatCarPhysicsInfo[21] = FrontTireWidth; // fr
+            Wheels[0].Width = FrontTireWidth; // fl
+            Wheels[1].Width = FrontTireWidth; // fr
         }
         if (RearTireWidth != -1.0f)
         {
-            CompleatCarPhysicsInfo[33] = RearTireWidth; // rr
-            CompleatCarPhysicsInfo[45] = RearTireWidth; // rl
+            Wheels[2].Width = RearTireWidth; // rr
+            Wheels[3].Width = RearTireWidth; // rl
         }
         
 		// Set tire radius
         if (FrontTireRadius != -1.0f)
         {
-            CompleatCarPhysicsInfo[8] = FrontTireRadius; // fl
-            CompleatCarPhysicsInfo[20] = FrontTireRadius; // fr
+            Wheels[0].Radius = FrontTireRadius; // fl
+            Wheels[1].Radius = FrontTireRadius; // fr
         }
         if (RearTireRadius != -1.0f)
         {
-            CompleatCarPhysicsInfo[32] = RearTireRadius; // rr
-            CompleatCarPhysicsInfo[44] = RearTireRadius; // rl
+            Wheels[2].Radius = RearTireRadius; // rr
+            Wheels[3].Radius = RearTireRadius; // rl
         }
 		
 
@@ -114,12 +117,12 @@ void __fastcall RidePhysicsInfo_RebuildPhysicsInfo(RidePhysicsInfo* ride_physics
         float* UpgradesPtr = (float*)&ride_physics_info->mUpgrades;
         float* AccelerationTablePtr = (float*)&ride_physics_info->AccelerationTable;
 
-        CompleatCarPhysicsInfo_BuildCarPhysicsInfo(CompleatCarPhysicsInfo, CarPhysicsInfoPtr, UpgradesPtr, a4);
-        CompleatCarPhysicsInfo_ApplyJunkmanUpgrades(CompleatCarPhysicsInfo, CarPhysicsInfoPtr, UpgradesPtr);
+        CompleatCarPhysicsInfo_BuildCarPhysicsInfo((float*)&ccpi, CarPhysicsInfoPtr, UpgradesPtr, a4);
+        CompleatCarPhysicsInfo_ApplyJunkmanUpgrades((float*)&ccpi, CarPhysicsInfoPtr, UpgradesPtr);
         if (CustomPhysicsSpec_GetNumActiveTunings((DWORD*)&ride_physics_info->mCustomSpec) > 0)
             CustomPhysicsSpec_RebuildCustomTunings((DWORD*)&ride_physics_info->mCustomSpec);
         MakeAccelerationTable(AccelerationTablePtr, (float*)ride_physics_info);
-        if (CarTypeInfo[529])                     // CarUsageType
+        if (car_type->UsageType)
         {
             ride_physics_info->CarClass = 3;
         }
@@ -157,16 +160,16 @@ void __fastcall RidePhysicsInfo_RebuildPhysicsInfo(RidePhysicsInfo* ride_physics
         switch (PhysicsType)
         {
         case 3:
-            CompleatCarPhysicsInfo_TuneForDrift(CompleatCarPhysicsInfo, CarPhysicsInfoPtr, UpgradesPtr);
+            CompleatCarPhysicsInfo_TuneForDrift((float*)&ccpi, CarPhysicsInfoPtr, UpgradesPtr);
             MakeAccelerationTable(AccelerationTablePtr, (float*)ride_physics_info);
             break;
         case 10:
         case 5:
-            CompleatCarPhysicsInfo_TuneForShortTrack(CompleatCarPhysicsInfo, CarPhysicsInfoPtr, UpgradesPtr);
+            CompleatCarPhysicsInfo_TuneForShortTrack((float*)&ccpi, CarPhysicsInfoPtr, UpgradesPtr);
             MakeAccelerationTable(AccelerationTablePtr, (float*)ride_physics_info);
             break;
         case 2:
-            CompleatCarPhysicsInfo_TuneForDragRace(CompleatCarPhysicsInfo, CarPhysicsInfoPtr, UpgradesPtr);
+            CompleatCarPhysicsInfo_TuneForDragRace((float*)&ccpi, CarPhysicsInfoPtr, UpgradesPtr);
             MakeAccelerationTable(AccelerationTablePtr, (float*)ride_physics_info);
             break;
         }

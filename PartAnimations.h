@@ -138,7 +138,7 @@ DWORD PartAnim_FindSet(DWORD* RideInfo, int Location, int CarSlotID, int Piece)
 		{
 			if (s < 0) continue;
 
-			DWORD* Part = RideInfo_GetPart(RideInfo, s);
+			DWORD* Part = RideInfo_GetPart((::RideInfo*)RideInfo, s);
 			if (!Part) continue;
 
 			DWORD Set = CarPart_GetAppliedAttributeUParam(Part, PartAnim_SetAttributes[Location][Attribute], 0);

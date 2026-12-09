@@ -1,7 +1,7 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 
-void __fastcall ChooseDecalCategory_Setup(DWORD* ChooseDecalCategory, void* EDX_Unused)
+void __fastcall ChooseDecalCategory_Setup(ChooseDecalCategory* screen, void* EDX_Unused)
 {
 	int LayoutID;
 	int v3;
@@ -10,18 +10,14 @@ void __fastcall ChooseDecalCategory_Setup(DWORD* ChooseDecalCategory, void* EDX_
 	int v5;
 	int ChooseDecalCategoryPackage;
 	int PaintSetupPrice;
-	DWORD v9;
-	DWORD v10;
-	DWORD v11;
-	DWORD v12;
 	int NumDecalSlots;
 	char DecalMenuTexture[64];
 	char DecalMenuString[64];
 
-	ChooseDecalCategory[10] = CT_bStringHash("HELP_GRAPHICS_SHOP_DECAL_SELECT_CATEGORY");
-	if ((DWORD*)ChooseDecalCategory[20] == ChooseDecalCategory + 20)
+	screen->uiHelpHash = CT_bStringHash("HELP_GRAPHICS_SHOP_DECAL_SELECT_CATEGORY");
+	if (screen->Options.Options.IsEmpty())
 	{
-		LayoutID = ChooseDecalCategory[85];
+		LayoutID = screen->LayoutID;
 		
 		switch (LayoutID)
 		{
@@ -32,7 +28,7 @@ void __fastcall ChooseDecalCategory_Setup(DWORD* ChooseDecalCategory, void* EDX_
 			for (int i = 1; i <= NumDecalSlots; i++)
 			{
 				sprintf(DecalMenuString, "DECAL_SLOT%d", i);
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 136 + i, 1, CT_bStringHash("DECAL_LREAR_QP_LAYOUT2"), bStringHash(DecalMenuString));
+				ChooseDecalCategory_AddCategoryOption(screen, 136 + i, 1, CT_bStringHash("DECAL_LREAR_QP_LAYOUT2"), bStringHash(DecalMenuString));
 			}
 
 			break;
@@ -45,7 +41,7 @@ void __fastcall ChooseDecalCategory_Setup(DWORD* ChooseDecalCategory, void* EDX_
 			{
 				sprintf(DecalMenuTexture, "DECAL_LREAR_QP_L1_SLOT%d", i);
 				sprintf(DecalMenuString, "DECAL_SLOT%d", i);
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 136 + i, 1, bStringHash(DecalMenuTexture), bStringHash(DecalMenuString));
+				ChooseDecalCategory_AddCategoryOption(screen, 136 + i, 1, bStringHash(DecalMenuTexture), bStringHash(DecalMenuString));
 			}
 
 			break;
@@ -57,7 +53,7 @@ void __fastcall ChooseDecalCategory_Setup(DWORD* ChooseDecalCategory, void* EDX_
 			for (int i = 1; i <= NumDecalSlots; i++)
 			{
 				sprintf(DecalMenuString, "DECAL_SLOT%d", i);
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 144 + i, 1, CT_bStringHash("DECAL_RREAR_QP_LAYOUT2"), bStringHash(DecalMenuString));
+				ChooseDecalCategory_AddCategoryOption(screen, 144 + i, 1, CT_bStringHash("DECAL_RREAR_QP_LAYOUT2"), bStringHash(DecalMenuString));
 			}
 
 			break;
@@ -70,7 +66,7 @@ void __fastcall ChooseDecalCategory_Setup(DWORD* ChooseDecalCategory, void* EDX_
 			{
 				sprintf(DecalMenuTexture, "DECAL_RREAR_QP_L1_SLOT%d", i);
 				sprintf(DecalMenuString, "DECAL_SLOT%d", i);
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 144 + i, 1, bStringHash(DecalMenuTexture), bStringHash(DecalMenuString));
+				ChooseDecalCategory_AddCategoryOption(screen, 144 + i, 1, bStringHash(DecalMenuTexture), bStringHash(DecalMenuString));
 			}
 
 			break;
@@ -83,7 +79,7 @@ void __fastcall ChooseDecalCategory_Setup(DWORD* ChooseDecalCategory, void* EDX_
 			{
 				sprintf(DecalMenuTexture, "DECAL_HOOD_L1_SLOT%d", i);
 				sprintf(DecalMenuString, "DECAL_SLOT%d", i);
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 96 + i, 1, bStringHash(DecalMenuTexture), bStringHash(DecalMenuString));
+				ChooseDecalCategory_AddCategoryOption(screen, 96 + i, 1, bStringHash(DecalMenuTexture), bStringHash(DecalMenuString));
 			}
 
 			break;
@@ -96,7 +92,7 @@ void __fastcall ChooseDecalCategory_Setup(DWORD* ChooseDecalCategory, void* EDX_
 			{
 				sprintf(DecalMenuTexture, "DECAL_HOOD_L2_SLOT%d", i);
 				sprintf(DecalMenuString, "DECAL_SLOT%d", i);
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 96 + i, 1, bStringHash(DecalMenuTexture), bStringHash(DecalMenuString));
+				ChooseDecalCategory_AddCategoryOption(screen, 96 + i, 1, bStringHash(DecalMenuTexture), bStringHash(DecalMenuString));
 			}
 
 			break;
@@ -109,7 +105,7 @@ void __fastcall ChooseDecalCategory_Setup(DWORD* ChooseDecalCategory, void* EDX_
 			{
 				sprintf(DecalMenuTexture, "DECAL_LEFTDOOR_SLOT%d", i);
 				sprintf(DecalMenuString, "DECAL_SLOT%d", i);
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 120 + i, 1, bStringHash(DecalMenuTexture), bStringHash(DecalMenuString));
+				ChooseDecalCategory_AddCategoryOption(screen, 120 + i, 1, bStringHash(DecalMenuTexture), bStringHash(DecalMenuString));
 			}
 
 			break;
@@ -122,35 +118,35 @@ void __fastcall ChooseDecalCategory_Setup(DWORD* ChooseDecalCategory, void* EDX_
 			{
 				sprintf(DecalMenuTexture, "DECAL_RIGHTDOOR_SLOT%d", i);
 				sprintf(DecalMenuString, "DECAL_SLOT%d", i);
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 128 + i, 1, bStringHash(DecalMenuTexture), bStringHash(DecalMenuString));
+				ChooseDecalCategory_AddCategoryOption(screen, 128 + i, 1, bStringHash(DecalMenuTexture), bStringHash(DecalMenuString));
 			}
 			break;
 
 
 		case 0x10003: // Left Panel Layout Selection
-			ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 0x20006, 0, CT_bStringHash("DECAL_LREAR_QP_LAYOUT2"), CT_bStringHash("DECAL_LAYOUT1"));
-			WideBodyPart = RideInfo_GetPart((DWORD*)gTheRideInfo, 6);
+			ChooseDecalCategory_AddCategoryOption(screen, 0x20006, 0, CT_bStringHash("DECAL_LREAR_QP_LAYOUT2"), CT_bStringHash("DECAL_LAYOUT1"));
+			WideBodyPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, 6);
 			if (!WideBodyPart)
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 0x20007, 0, CT_bStringHash("DECAL_LREAR_QP_LAYOUT1"), CT_bStringHash("DECAL_LAYOUT2"));
-			else if ((*((BYTE*)WideBodyPart + 5) & 0xE0) == 0)
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 0x20007, 0, CT_bStringHash("DECAL_LREAR_QP_LAYOUT1"), CT_bStringHash("DECAL_LAYOUT2"));
-			ChooseDecalCategory[10] = CT_bStringHash("HELP_DECAL_SUBMENU");
+				ChooseDecalCategory_AddCategoryOption(screen, 0x20007, 0, CT_bStringHash("DECAL_LREAR_QP_LAYOUT1"), CT_bStringHash("DECAL_LAYOUT2"));
+			else if ((((CarPart*)WideBodyPart)->GroupNumber_UpgradeLevel & 0xE0) == 0)
+				ChooseDecalCategory_AddCategoryOption(screen, 0x20007, 0, CT_bStringHash("DECAL_LREAR_QP_LAYOUT1"), CT_bStringHash("DECAL_LAYOUT2"));
+			screen->uiHelpHash = CT_bStringHash("HELP_DECAL_SUBMENU");
 			break;
 
 		case 0x10004: // Right Panel Layout Selection
-			ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 0x20008, 0, CT_bStringHash("DECAL_RREAR_QP_LAYOUT2"), CT_bStringHash("DECAL_LAYOUT1"));
-			WideBodyPart = RideInfo_GetPart((DWORD*)gTheRideInfo, 6);
+			ChooseDecalCategory_AddCategoryOption(screen, 0x20008, 0, CT_bStringHash("DECAL_RREAR_QP_LAYOUT2"), CT_bStringHash("DECAL_LAYOUT1"));
+			WideBodyPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, 6);
 			if (!WideBodyPart)
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 0x20009, 0, CT_bStringHash("DECAL_RREAR_QP_LAYOUT1"), CT_bStringHash("DECAL_LAYOUT2"));
-			else if ((*((BYTE*)WideBodyPart + 5) & 0xE0) == 0)
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 0x20009, 0, CT_bStringHash("DECAL_RREAR_QP_LAYOUT1"), CT_bStringHash("DECAL_LAYOUT2"));
-			ChooseDecalCategory[10] = CT_bStringHash("HELP_DECAL_SUBMENU");
+				ChooseDecalCategory_AddCategoryOption(screen, 0x20009, 0, CT_bStringHash("DECAL_RREAR_QP_LAYOUT1"), CT_bStringHash("DECAL_LAYOUT2"));
+			else if ((((CarPart*)WideBodyPart)->GroupNumber_UpgradeLevel & 0xE0) == 0)
+				ChooseDecalCategory_AddCategoryOption(screen, 0x20009, 0, CT_bStringHash("DECAL_RREAR_QP_LAYOUT1"), CT_bStringHash("DECAL_LAYOUT2"));
+			screen->uiHelpHash = CT_bStringHash("HELP_DECAL_SUBMENU");
 			break;
 
 		case 0x10005: // Hood Layout Selection
-			ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 0x2000A, 0, CT_bStringHash("DECAL_HOOD_LAYOUT1"), CT_bStringHash("DECAL_LAYOUT1"));
-			ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 0x2000B, 0, CT_bStringHash("DECAL_HOOD_LAYOUT2"), CT_bStringHash("DECAL_LAYOUT2"));
-			ChooseDecalCategory[10] = CT_bStringHash("HELP_DECAL_SUBMENU");
+			ChooseDecalCategory_AddCategoryOption(screen, 0x2000A, 0, CT_bStringHash("DECAL_HOOD_LAYOUT1"), CT_bStringHash("DECAL_LAYOUT1"));
+			ChooseDecalCategory_AddCategoryOption(screen, 0x2000B, 0, CT_bStringHash("DECAL_HOOD_LAYOUT2"), CT_bStringHash("DECAL_LAYOUT2"));
+			screen->uiHelpHash = CT_bStringHash("HELP_DECAL_SUBMENU");
 			break;
 
 		case 0x10006: // Windshield
@@ -160,9 +156,9 @@ void __fastcall ChooseDecalCategory_Setup(DWORD* ChooseDecalCategory, void* EDX_
 			for (int i = 1; i <= NumDecalSlots; i++)
 			{
 				sprintf(DecalMenuString, "DECAL_SLOT%d", i);
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 104 + i, 1, CT_bStringHash("DECAL_ZONE_WINDSHIELD"), bStringHash(DecalMenuString));
+				ChooseDecalCategory_AddCategoryOption(screen, 104 + i, 1, CT_bStringHash("DECAL_ZONE_WINDSHIELD"), bStringHash(DecalMenuString));
 			}
-			ChooseDecalCategory[10] = CT_bStringHash("HELP_DECAL_SUBMENU");
+			screen->uiHelpHash = CT_bStringHash("HELP_DECAL_SUBMENU");
 			break;
 
 		case 0x10007: // Rear Window
@@ -172,66 +168,56 @@ void __fastcall ChooseDecalCategory_Setup(DWORD* ChooseDecalCategory, void* EDX_
 			for (int i = 1; i <= NumDecalSlots; i++)
 			{
 				sprintf(DecalMenuString, "DECAL_SLOT%d", i);
-				ChooseDecalCategory_AddCategoryOption(ChooseDecalCategory, 112 + i, 1, CT_bStringHash("DECAL_ZONE_REARWINDOW"), bStringHash(DecalMenuString));
+				ChooseDecalCategory_AddCategoryOption(screen, 112 + i, 1, CT_bStringHash("DECAL_ZONE_REARWINDOW"), bStringHash(DecalMenuString));
 			}
-			ChooseDecalCategory[10] = CT_bStringHash("HELP_DECAL_SUBMENU");
+			screen->uiHelpHash = CT_bStringHash("HELP_DECAL_SUBMENU");
 			break;
 
 		case 0: // Decals Main
 		default:
-			ChooseDecalCategory_AddCategoryOptionLock(ChooseDecalCategory, 0x10006, 0, CT_bStringHash("DECAL_ZONE_WINDSHIELD"), CT_bStringHash("DECAL_ZONE_WINDSHIELD"));
-			ChooseDecalCategory_AddCategoryOptionLock(ChooseDecalCategory, 0x10007, 0, CT_bStringHash("DECAL_ZONE_REARWINDOW"), CT_bStringHash("DECAL_ZONE_REARWINDOW"));
-			ChooseDecalCategory_AddCategoryOptionLock(ChooseDecalCategory, 0x10005, 0, CT_bStringHash("DECAL_ZONE_HOOD"), CT_bStringHash("DECAL_ZONE_HOOD"));
-			ChooseDecalCategory_AddCategoryOptionLock(ChooseDecalCategory, 0x10001, 0, CT_bStringHash("DECAL_ZONE_LEFTDOOR"), CT_bStringHash("DECAL_ZONE_LEFTDOOR"));
-			ChooseDecalCategory_AddCategoryOptionLock(ChooseDecalCategory, 0x10002, 0, CT_bStringHash("DECAL_ZONE_RIGHTDOOR"), CT_bStringHash("DECAL_ZONE_RIGHTDOOR"));
-			ChooseDecalCategory_AddCategoryOptionLock(ChooseDecalCategory, 0x10003, 0, CT_bStringHash("DECAL_ZONE_LEFTPANEL"), CT_bStringHash("DECAL_ZONE_LEFTPANEL"));
-			ChooseDecalCategory_AddCategoryOptionLock(ChooseDecalCategory, 0x10004, 0, CT_bStringHash("DECAL_ZONE_RIGHTPANEL"), CT_bStringHash("DECAL_ZONE_RIGHTPANEL"));
+			ChooseDecalCategory_AddCategoryOptionLock(screen, 0x10006, 0, CT_bStringHash("DECAL_ZONE_WINDSHIELD"), CT_bStringHash("DECAL_ZONE_WINDSHIELD"));
+			ChooseDecalCategory_AddCategoryOptionLock(screen, 0x10007, 0, CT_bStringHash("DECAL_ZONE_REARWINDOW"), CT_bStringHash("DECAL_ZONE_REARWINDOW"));
+			ChooseDecalCategory_AddCategoryOptionLock(screen, 0x10005, 0, CT_bStringHash("DECAL_ZONE_HOOD"), CT_bStringHash("DECAL_ZONE_HOOD"));
+			ChooseDecalCategory_AddCategoryOptionLock(screen, 0x10001, 0, CT_bStringHash("DECAL_ZONE_LEFTDOOR"), CT_bStringHash("DECAL_ZONE_LEFTDOOR"));
+			ChooseDecalCategory_AddCategoryOptionLock(screen, 0x10002, 0, CT_bStringHash("DECAL_ZONE_RIGHTDOOR"), CT_bStringHash("DECAL_ZONE_RIGHTDOOR"));
+			ChooseDecalCategory_AddCategoryOptionLock(screen, 0x10003, 0, CT_bStringHash("DECAL_ZONE_LEFTPANEL"), CT_bStringHash("DECAL_ZONE_LEFTPANEL"));
+			ChooseDecalCategory_AddCategoryOptionLock(screen, 0x10004, 0, CT_bStringHash("DECAL_ZONE_RIGHTPANEL"), CT_bStringHash("DECAL_ZONE_RIGHTPANEL"));
 			break;
 		}
 
-		(*(void(__thiscall**)(DWORD*, DWORD))(ChooseDecalCategory[19] + 32))(
-			ChooseDecalCategory + 19,
-			*((unsigned __int8*)ChooseDecalCategory + *((__int16*)ChooseDecalCategory + 171) + 356));
+		// the high word of LayoutID is the menu depth; field_164 keeps the selected option per depth
+		IconPanel_SetInitialPos(&screen->Options, (BYTE)screen->field_164[(__int16)(screen->LayoutID >> 16)]);
 		if (*(DWORD*)0x850078 == 1)
 		{
-			ChooseDecalCategory_ShowTotalPaintCost(ChooseDecalCategory);
-			ChooseDecalCategory_UpdateTotalPaintCost(ChooseDecalCategory);
+			ChooseDecalCategory_ShowTotalPaintCost(screen);
+			ChooseDecalCategory_UpdateTotalPaintCost(screen);
 		}
 		else
 		{
-			ChooseDecalCategory_HideTotalPaintCost(ChooseDecalCategory);
+			ChooseDecalCategory_HideTotalPaintCost(screen);
 		}
-		(*(void(__thiscall**)(DWORD*))(*ChooseDecalCategory + 16))(ChooseDecalCategory);
-		v9 = ChooseDecalCategory[20];               // IsHead
-		if (v9)
-			v10 = v9 - 4;
-		else
-			v10 = 0;
-		if (ChooseDecalCategory[22] == v10)
+		MenuScreen_RefreshHeader(screen);
+
+		// Hide the scroll arrow on the side the selection can't go any further
+		IconScroller& options = screen->Options;
+		FEScrollBar& arrows = options.ScrollBar;
+		if (options.pCurrentNode == (IconOption*)ThumbnailNode::FromLink(options.Options.GetHead()))
 		{
-			FEngSetInvisible((DWORD*)ChooseDecalCategory[51]);
+			FEngSetInvisible((DWORD*)arrows.pFirstArrow);
+		}
+		else if (options.pCurrentNode == (IconOption*)ThumbnailNode::FromLink(options.Options.GetTail()))
+		{
+			FEngSetInvisible((DWORD*)arrows.pSecondArrow);
 		}
 		else
 		{
-			v11 = ChooseDecalCategory[21];            // IsTail
-			if (v11)
-				v12 = v11 - 4;
-			else
-				v12 = 0;
-			if (ChooseDecalCategory[22] == v12)
-			{
-				FEngSetInvisible((DWORD*)ChooseDecalCategory[52]);
-			}
-			else
-			{
-				FEngSetVisible((DWORD*)ChooseDecalCategory[51]);
-				FEngSetVisible((DWORD*)ChooseDecalCategory[52]);
-			}
+			FEngSetVisible((DWORD*)arrows.pFirstArrow);
+			FEngSetVisible((DWORD*)arrows.pSecondArrow);
 		}
 	}
 }
 
-void __fastcall ChooseDecalCategory_InstallNeededLayoutPart(DWORD *ChooseDecalCategory, void *EDX_Unused)
+void __fastcall ChooseDecalCategory_InstallNeededLayoutPart(ChooseDecalCategory* screen, void *EDX_Unused)
 {
 	DWORD* LayoutPart; // eax
 	int LayoutID = 2; // [esp+0h] [ebp-4h]
@@ -239,7 +225,7 @@ void __fastcall ChooseDecalCategory_InstallNeededLayoutPart(DWORD *ChooseDecalCa
 	int location = CARSLOTID_LAST_NONRENDER;
 	int slot = CARSLOTID_LAST_NONRENDER;
 
-	switch (*(DWORD*)(ChooseDecalCategory[22] + 72))
+	switch (((DecalCategoryOption*)screen->Options.pCurrentNode)->OptionID)
 	{
 	case 0x20006: // Left Quarter Layout 1
 		LayoutID = 1;
@@ -278,7 +264,7 @@ void __fastcall ChooseDecalCategory_InstallNeededLayoutPart(DWORD *ChooseDecalCa
 		break;
 	}
 
-	LayoutPart = CarCustomizeManager_GetLayoutPart((DWORD*)gCarCustomizeManager, EDX_Unused, location, LayoutID);
+	LayoutPart = CarCustomizeManager_GetLayoutPart((CarCustomizeManager*)gCarCustomizeManager, EDX_Unused, location, LayoutID);
 
 	if (LayoutPart)
 	{
@@ -297,14 +283,14 @@ void __fastcall ChooseDecalCategory_InstallNeededLayoutPart(DWORD *ChooseDecalCa
 	CarCustomizeManager_ResetPreviewToPaintSetup((DWORD*)gCarCustomizeManager);
 }
 
-bool __fastcall ChooseDecalCategory_NeedsNewLayoutPart(DWORD* ChooseDecalCategory, void* EDX_Unused)
+bool __fastcall ChooseDecalCategory_NeedsNewLayoutPart(ChooseDecalCategory* screen, void* EDX_Unused)
 {
 	DWORD* LayoutPart, *InstalledPart; // eax
 	int LayoutID = 2; // [esp+0h] [ebp-4h]
 
 	int location = CARSLOTID_LAST_NONRENDER;
 
-	switch (*(DWORD*)(ChooseDecalCategory[22] + 72))
+	switch (((DecalCategoryOption*)screen->Options.pCurrentNode)->OptionID)
 	{
 	case 0x20006: // Left Quarter Layout 1
 		LayoutID = 1;
@@ -337,11 +323,11 @@ bool __fastcall ChooseDecalCategory_NeedsNewLayoutPart(DWORD* ChooseDecalCategor
 		break;
 	}
 
-	LayoutPart = CarCustomizeManager_GetLayoutPart((DWORD*)gCarCustomizeManager, EDX_Unused, location, LayoutID);
+	LayoutPart = CarCustomizeManager_GetLayoutPart((CarCustomizeManager*)gCarCustomizeManager, EDX_Unused, location, LayoutID);
 	if (!LayoutPart) return CarCustomizeManager_GetNumDecalsForInstalledLayoutPart((DWORD*)gCarCustomizeManager, location) != 0;
 
-	InstalledPart = CarCustomizeManager_GetLayoutInSetup((DWORD*)gCarCustomizeManager, EDX_Unused, location);
-	if (!InstalledPart)	InstalledPart = RideInfo_GetPart((DWORD*)gTheRideInfo, location);
+	InstalledPart = CarCustomizeManager_GetLayoutInSetup((CarCustomizeManager*)gCarCustomizeManager, EDX_Unused, location);
+	if (!InstalledPart)	InstalledPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, location);
 	if (!InstalledPart) return true;
 
 	int NumDecalSlots = CarPart_GetAppliedAttributeUParam(LayoutPart, CT_bStringHash("NUM_DECALS"), 0);

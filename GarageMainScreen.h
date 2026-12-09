@@ -4,11 +4,11 @@
 #include "InGameFunctions.h"
 
 // 0x4D855B
-void __declspec(naked) StaticCameraInfoCodeCave_GarageMainScreen_HandleTick()
+void __declspec(naked) GarageMainScreen_HandleTick_StaticCameraInfoCodeCave()
 {
 	_asm
 	{
-		mov edx, dword ptr ds : [edi + 0x840] // Car Type ID
+		mov edx, [edi]CarTypeInfo.Index // Car Type ID
 		//mov ecx, dword ptr ds : [esi + 0x118] // SelectCarCameraMover
 		call SelectCarCameraMover_GetAndMoveToNewDefaultOrientation
 
@@ -18,7 +18,7 @@ void __declspec(naked) StaticCameraInfoCodeCave_GarageMainScreen_HandleTick()
 }
 
 // 0x4EAF13
-void __declspec(naked) StaticCameraInfoCodeCave_GarageMainScreen_ctor()
+void __declspec(naked) GarageMainScreen_ctor_StaticCameraInfoCodeCave()
 {
 	_asm
 	{
@@ -36,13 +36,14 @@ void __declspec(naked) StaticCameraInfoCodeCave_GarageMainScreen_ctor()
 	}
 }
 
-void __fastcall GarageMainScreen_TriggerCarEffect(DWORD* GarageMainScreen, void* EDX_Unused, int car_effect, float power, int terrain_type, int unk)
+// FETriggerCarEffect hands over the FrontEndRenderingCar, not a GarageMainScreen
+void __fastcall GarageMainScreen_TriggerCarEffect(FrontEndRenderingCar* car, void* EDX_Unused, int car_effect, float power, int terrain_type, int unk)
 {
 	CarRenderInfo* car_render_info;
 	int position; // eax
 	bVector3 location;
 
-	car_render_info = (CarRenderInfo*)GarageMainScreen[2];
+	car_render_info = car->pRenderInfo;
 	if (car_render_info)
 	{
 		position = 0;
@@ -50,6 +51,6 @@ void __fastcall GarageMainScreen_TriggerCarEffect(DWORD* GarageMainScreen, void*
 			position = terrain_type >> 16;
 		memset(location, 0, 12);
 
-		CarRenderInfo_TriggerEffect(car_render_info, EDX_Unused, car_effect, power, terrain_type, position, (bVector3*)(GarageMainScreen + 580), (bMatrix4*)(GarageMainScreen + 584), &location);
+		CarRenderInfo_TriggerEffect(car_render_info, EDX_Unused, car_effect, power, terrain_type, position, &car->Position, &car->Orientation, &location);
 	}
 }

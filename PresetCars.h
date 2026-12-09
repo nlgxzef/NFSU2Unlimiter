@@ -173,12 +173,8 @@ bool(__thiscall* PlayerCareerState_HasCompletedEvent)(DWORD* This, DWORD EventHa
 
 // The game's cheat table: a pointer and a count it is happy for us to read.
 #define _gEasterEggs 0x865930
-#define gEasterEggs_Cheats    *(BYTE**)(_gEasterEggs + 0x0C)
-#define gEasterEggs_NumCheats *(int*)(_gEasterEggs + 0x10)
-#define SIZEOF_CHEATDATA 0x34
 
-// A CheatData is name[32] at +0, hasBeenTriggered at +0x30. Comparing the typed name means a
-// code works whether it is one of the game's own or one we add to the table later.
+// Comparing the typed name means a code works whether it is one of the game's own or one we add to the table later.
 bool PresetUnlockSatisfied(int Condition, const char* Value);
 
 bool PresetIsCodeEntered(const char* Code)
@@ -190,17 +186,18 @@ bool PresetIsCodeEntered(const char* Code)
 
 	if (!Code || !Code[0]) return false;
 
-	BYTE* Cheats = gEasterEggs_Cheats;
-	int Count = gEasterEggs_NumCheats;
+	EasterEggs* eggs = (EasterEggs*)_gEasterEggs;
+	CheatData* Cheats = eggs->EasterEggsTable;
+	int Count = (int)eggs->NumberOfEasterEggs;
 
 	if (!Cheats || Count <= 0 || Count > 256) return false;
 
 	for (int i = 0; i < Count; i++)
 	{
-		BYTE* c = Cheats + i * SIZEOF_CHEATDATA;
+		CheatData* c = &Cheats[i];
 
-		if (!c[0x30]) continue;                    // not triggered
-		if (_stricmp((char*)c, Code) == 0) return true;
+		if (!c->Triggered) continue;
+		if (_stricmp(c->Name, Code) == 0) return true;
 	}
 
 	return false;
@@ -483,7 +480,7 @@ void __stdcall UIQRCarSelect_AfterCategoryChange(DWORD* UIQRCarSelect)
 // category had put on it. The tail expects the category in eax, this in esi and the caller's esi
 // on the stack, as the prologue leaves them, and ends in pop esi / ret 4, so it is entered as a
 // call with a return into AfterTail and a dummy argument for its ret 4 to take.
-void __declspec(naked) UIQRCarSelect_ScrollListsCodeCave()
+void __declspec(naked) UIQRCarSelect_ScrollCarListsCodeCave()
 {
 	_asm
 	{
@@ -499,8 +496,8 @@ void __declspec(naked) UIQRCarSelect_ScrollListsCodeCave()
 		// The overwritten instruction was a 5 byte 'mov eax, ds:[0x7F444C]'.
 		mov eax, _carSelectCategory                // immediate
 		mov eax, [eax]
-		mov edx, 0x4EED15                          // edx is clobbered later in that proc anyway
-		jmp edx
+		push 0x4EED15
+		retn
 
 		Handled :
 		push ecx                                   // this, for after the tail
@@ -573,8 +570,8 @@ void __declspec(naked) FEPlayerCarDB_GetNumCarsForFilterCodeCave()
 		sub esp, 8
 		push ebx
 		mov ebx, [esp + 0xC + 8]
-		mov eax, 0x534858
-		jmp eax
+		push 0x534858
+		retn
 
 		ItsPreset :
 		push dword ptr[esp + 4]        // the group flags
@@ -627,8 +624,8 @@ void __declspec(naked) FEPlayerCarDB_GetCarFilteredCodeCave()
 		push esi
 		push edi
 		mov edi, [esp + 0x14]
-		mov eax, 0x5162D7
-		jmp eax
+		push 0x5162D7
+		retn
 
 		ChainFe :
 		jmp GetCarFiltered_KeepEcx
@@ -672,8 +669,8 @@ void __declspec(naked) FEPlayerCarDB_GetCarRecordByHandleCodeCave()
 			push esi
 			push edi
 			mov edi, [esp + 0xC]
-			mov eax, 0x503516
-			jmp eax
+			push 0x503516
+			retn
 
 			ChainFe :
 		// __fastcall(this in ecx, unused edx, hash on the stack) matches this entry state
@@ -861,13 +858,13 @@ void __declspec(naked) BeginCarCustomize_SetCarInstanceIfMissingCodeCave()
 		AllGood :
 		mov cl, byte ptr[ebp + 8 + 3]  // overwrote this
 			push 0                     // overwrote this
-			mov eax, 0x552DC0
-			jmp eax
+			push 0x552DC0
+			retn
 	}
 }
 
 // 0x525FBB: going in-game, the player car collection is searched again by slot hash
-void __declspec(naked) FindPresetCarWhenTuningForIngameCarCodeCave()
+void __declspec(naked) RaceStarter_SetupPlayerCarsAndStuff_FindPresetCarWhenTuningForIngameCarCodeCave()
 {
 	_asm
 	{
@@ -888,8 +885,8 @@ void __declspec(naked) FindPresetCarWhenTuningForIngameCarCodeCave()
 		dec edi
 		imul edi, 0x1C                 // sizeof(SponsorCar)
 		add edi, [PresetCarsBase]
-		mov eax, 0x525FE6
-		jmp eax
+		push 0x525FE6
+		retn
 
 		NotPreset :
 		cmp byte ptr[ExtendFeCarLimits], 0
@@ -897,11 +894,11 @@ void __declspec(naked) FindPresetCarWhenTuningForIngameCarCodeCave()
 
 			// Original instruction, then jump back
 			add edx, 0x9BD8                // sizeof(FEPlayerCarDB)
-			mov ecx, 0x525FC1
-			jmp ecx
+			push 0x525FC1
+			retn
 
 			ChainFe :
-		jmp StartQuickRaceHook1
+		jmp RaceStarter_SetupPlayerCarsAndStuff_StartQuickRaceCodeCave1
 	}
 }
 
@@ -1105,8 +1102,8 @@ void __declspec(naked) UIQRCarSelect_RefreshHeaderCodeCave()
 		call UIQRCarSelect_PostRefreshHeader
 		popad
 		// We overwrote a jmp, so just do it
-		mov eax, 0x497CD0
-		jmp eax
+		push 0x497CD0
+		retn
 	}
 }
 
@@ -1161,7 +1158,7 @@ void InitPresetCars()
 
 	if (!PresetCarsInCustomize && !PresetCarsInQuickRace && !PresetCarsInOnline) return;
 
-	injector::MakeJMP(0x4EED10, UIQRCarSelect_ScrollListsCodeCave, true);              // UIQRCarSelect::ChangeCategory
+	injector::MakeJMP(0x4EED10, UIQRCarSelect_ScrollCarListsCodeCave, true);              // UIQRCarSelect::ChangeCategory
 	injector::MakeJMP(0x4B2855, UIQRCarSelect_RefreshHeaderCodeCave, true);            // UIQRCarSelect::UpdateUI (tail)
 	injector::MakeJMP(0x534850, FEPlayerCarDB_GetNumCarsForFilterCodeCave, true);      // FEPlayerCarDB::GetNumCarsForFilter
 	injector::MakeJMP(0x5162D0, FEPlayerCarDB_GetCarFilteredCodeCave, true);		   // FEPlayerCarDB::GetCarFiltered
@@ -1175,7 +1172,7 @@ void InitPresetCars()
 		PresetRedirectCallsTo(0x503680, PresetGetCurrentCareerCar);
 		PresetRedirectCallsTo(0x503640, PresetGetOnlineCarByHandle);
 
-		// Not a byte overlap with FeCarLimits, but 0x552D60 (IsCarStockHook) redirects the start
+		// Not a byte overlap with FeCarLimits, but 0x552D60 (BeginCarCustomize_IsCarStockCodeCave) redirects the start
 		// of the same function, so this patch may simply never be reached with that feature on.
 		injector::MakeJMP(0x552DBB, BeginCarCustomize_SetCarInstanceIfMissingCodeCave, true);       // CustomizeCar
 	}
@@ -1185,7 +1182,7 @@ void InitPresetCars()
 	// started from a lobby can end up here as well.
 	if (PresetCarsInQuickRace || PresetCarsInOnline)
 	{
-		injector::MakeJMP(0x525FBB, FindPresetCarWhenTuningForIngameCarCodeCave, true);        // RaceStarter
+		injector::MakeJMP(0x525FBB, RaceStarter_SetupPlayerCarsAndStuff_FindPresetCarWhenTuningForIngameCarCodeCave, true);        // RaceStarter
 	}
 }
 
@@ -1196,10 +1193,9 @@ void __fastcall RideInfo_FillWithPreset(DWORD* RideInfo, void* EDX_Unused, DWORD
 	if (preset)
 	{
 		DWORD CarTypeNameHash = FEHashUpper(preset->modelName);
-		DWORD* CarTypeInfo = GetCarTypeInfoFromHash(CarTypeNameHash);
-		int type = CarTypeInfo[0x840 / 4];
+		int type = ((::CarTypeInfo*)GetCarTypeInfoFromHash(CarTypeNameHash))->Index;
 
-		if (type != RideInfo[0])
+		if (type != ((::RideInfo*)RideInfo)->Type)
 		{
 			RideInfo_Init(RideInfo, type, 1, 0, 0);
 		}
@@ -1230,10 +1226,10 @@ void __fastcall RideInfo_FillWithPreset(DWORD* RideInfo, void* EDX_Unused, DWORD
 			{
 				BYTE PerfPart = preset->PerformanceParts[p];
 				if (PerfPart != -1)
-					PhysicsUpgradeSpecification_InstallPerfPart_i(RideInfo + 188, p, PerfPart != 0, 0);
+					PhysicsUpgradeSpecification_InstallPerfPart_i((DWORD*)&((::RideInfo*)RideInfo)->mPhysics.mUpgrades, p, PerfPart != 0, 0);
 			}
 		}
-		else PhysicsUpgradeSpecification_InstallAllPerfParts(RideInfo + 188, PerformanceLevel, -1);
+		else PhysicsUpgradeSpecification_InstallAllPerfParts((DWORD*)&((::RideInfo*)RideInfo)->mPhysics.mUpgrades, PerformanceLevel, -1);
 	}
-	RidePhysicsInfo_RebuildPhysicsInfo_bbb(RideInfo + 4, 1, 1, 1);
+	RidePhysicsInfo_RebuildPhysicsInfo_bbb((DWORD*)&((::RideInfo*)RideInfo)->mPhysics, 1, 1, 1);
 }

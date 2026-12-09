@@ -444,8 +444,8 @@ void LoadCarConfigs()
 	DefaultCarConfig.Names.BodyShopCarbonFiberSpoiler = mINI_ReadHashS(GeneralINI, "Names", "BodyShopCarbonFiberSpoiler", "VISUAL_PART_CARBON_FIBRE_SPOILERS");
 	DefaultCarConfig.Names.BodyShopCarbonFiberRoofScoop = mINI_ReadHashS(GeneralINI, "Names", "BodyShopCarbonFiberRoofScoop", "VISUAL_PART_CARBON_FIBRE_ROOF_SCOOP");
 	DefaultCarConfig.Names.BodyShopCarbonFiberMirrors = mINI_ReadHashS(GeneralINI, "Names", "BodyShopCarbonFiberMirrors", "VISUAL_PART_CARBON_FIBRE_MIRRORS");
-	DefaultCarConfig.Names.BodyShopCarbonFiberDoor = mINI_ReadHashS(GeneralINI, "Names", "BodyShopCarbonFiberDoor", "VISUAL_PART_CARBON_FIBRE_DOOR");
-	DefaultCarConfig.Names.BodyShopCarbonFiberRevertDoor = mINI_ReadHashS(GeneralINI, "Names", "BodyShopCarbonFiberRevertDoor", "VISUAL_PART_REVERT_CARBON_FIBRE_DOOR");
+	DefaultCarConfig.Names.BodyShopCarbonFiberDoor = mINI_ReadHashS(GeneralINI, "Names", "BodyShopCarbonFiberDoor", "VISUAL_PART_CARBON_FIBRE_DOORS");
+	DefaultCarConfig.Names.BodyShopCarbonFiberRevertDoor = mINI_ReadHashS(GeneralINI, "Names", "BodyShopCarbonFiberRevertDoor", "VISUAL_PART_REVERT_CARBON_FIBRE_DOORS");
 	DefaultCarConfig.Names.BodyShopCarbonFiberTrunk = mINI_ReadHashS(GeneralINI, "Names", "BodyShopCarbonFiberTrunk", "VISUAL_PART_CARBON_FIBRE_TRUNK");
 	DefaultCarConfig.Names.BodyShopCarbonFiberRevertTrunk = mINI_ReadHashS(GeneralINI, "Names", "BodyShopCarbonFiberRevertTrunk", "VISUAL_PART_REVERT_CARBON_FIBRE_TRUNK");
 	DefaultCarConfig.Names.BodyShopCarbonFiberWidebody = mINI_ReadHashS(GeneralINI, "Names", "BodyShopCarbonFiberWidebody", "VISUAL_PART_CARBON_FIBRE_KITS");

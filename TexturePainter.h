@@ -44,15 +44,21 @@ bool Tex_ValidPtr(void* p)
 	return v >= 0x00010000 && v <= 0xC0000000 && !(v & 3);
 }
 
+struct TextureInfoPlatInfo
+{
+	BYTE _pad000[0x18];
+	void* pD3DTexture;
+};
+
 void* GetD3DTexture(void* TextureInfo)
 {
 	if (!Tex_ValidPtr(TextureInfo)) return nullptr;
 
-	BYTE* Plat = *(BYTE**)TextureInfo;
+	TextureInfoPlatInfo* Plat = *(TextureInfoPlatInfo**)TextureInfo;
 
 	if (!Tex_ValidPtr(Plat)) return nullptr;
 
-	void* Texture = *(void**)(Plat + 0x18);
+	void* Texture = Plat->pD3DTexture;
 
 	return Tex_ValidPtr(Texture) ? Texture : nullptr;
 }
@@ -663,7 +669,7 @@ void TexturePainter_PaintTireTexture(DWORD* RideInfo, DWORD TextureHash)
 
 	// No colour defaults to white
 	int CR = 255, CG = 255, CB = 255;
-	bool HasColour = ColourPart && ColourPart[0] != CT_bStringHash("VINYL_L1_COLOR01");
+	bool HasColour = ColourPart && ((CarPart*)ColourPart)->PartNameHash != CT_bStringHash("VINYL_L1_COLOR01");
 
 	if (HasColour)
 	{

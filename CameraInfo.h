@@ -1,6 +1,7 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 #include "Helpers.h" // magic??
+#include "CarPart.h"
 
 struct CameraInfo
 {
@@ -319,7 +320,7 @@ CameraInfo* GetVinylCameraInfo(int CarTypeID, DWORD* TheCarPart)
 	if (CarTypeID < 0 || CarTypeID >= CarCount) return 0;
 
 	int CarSlotID = CARSLOTID_VINYL_LAYER0; // Get the CarSlotID from the part data
-	int VinylGroupIndex = *((BYTE*)TheCarPart + 5) & 0x1F; // Get the CarSlotID from the part data
+	int VinylGroupIndex = ((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1F; // Get the CarSlotID from the part data
 	
 	// Check if we have car-specific Vinyl camera info for this Vinyl
 	char const *VinylGroupCameraInfoName = GetCameraInfoForVinylGroup(VinylGroupIndex);
@@ -409,10 +410,10 @@ CameraInfo* __cdecl FindPartCameraInfo(int CarSlotID, int IsSUV, int IsHummer, D
 	{
 		if (CarSlotID >= CARSLOTID_VINYL_LAYER0 && CarSlotID <= CARSLOTID_VINYL_LAYER3)
 		{
-			if ((*((BYTE*)TheCarPart + 5) & 0x1F) == 20)
+			if ((((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1F) == 20)
 				return &VinylCameraInfo[7 * IsSUV];
-			if ((*((BYTE*)TheCarPart + 5) & 0x1Fu) >= 0x16 && (*((BYTE*)TheCarPart + 5) & 0x1Fu) <= 0x1B)
-				return &VinylCameraInfo[7 * IsSUV - 21 + (*((BYTE*)TheCarPart + 5) & 0x1F)];
+			if ((((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1Fu) >= 0x16 && (((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1Fu) <= 0x1B)
+				return &VinylCameraInfo[7 * IsSUV - 21 + (((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1F)];
 			CarSlotID = CARSLOTID_VINYL_LAYER0;
 		}
 	}

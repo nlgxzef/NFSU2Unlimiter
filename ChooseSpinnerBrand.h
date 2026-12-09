@@ -3,30 +3,30 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 
-void __fastcall ChooseSpinnerBrand_NotificationMessage(DWORD* ChooseSpinnerBrand, void* EDX_Unused, DWORD MessageHash, DWORD* fe_obj, DWORD param1, DWORD param2)
+void __fastcall ChooseSpinnerBrand_NotificationMessage(ChooseSpinnerBrand* screen, void* EDX_Unused, DWORD MessageHash, DWORD* fe_obj, DWORD param1, DWORD param2)
 {
-	ChooseSpinnerBrand_NotificationMessage_Game(ChooseSpinnerBrand, MessageHash, fe_obj, param1, param2);
+	ChooseSpinnerBrand_NotificationMessage_Game(screen, MessageHash, fe_obj, param1, param2);
 	if (MessageHash == CT_bStringHash("PAD_LEFT") || MessageHash == CT_bStringHash("PAD_RIGHT"))
-	SetDetailsPaneVisibility((char const*)ChooseSpinnerBrand[1], 0);
+	SetDetailsPaneVisibility(screen->PackageName, 0);
 }
 
-void __fastcall ChooseSpinnerBrand_RefreshHeader(DWORD* ChooseSpinnerBrand, void* EDX_Unused)
+void __fastcall ChooseSpinnerBrand_RefreshHeader(ChooseSpinnerBrand* screen, void* EDX_Unused)
 {
-	ChooseSpinnerBrand_RefreshHeader_Game(ChooseSpinnerBrand);
+	ChooseSpinnerBrand_RefreshHeader_Game(screen);
 
-	RefreshDetailsPane((char const*)ChooseSpinnerBrand[1], ChooseSpinnerBrand + 85, ChooseSpinnerBrand + 84, (DWORD*)ChooseSpinnerBrand[87]);
+	RefreshDetailsPane(screen->PackageName, &screen->Parts);
 }
 
-void __fastcall ChooseSpinnerBrand_StartBrowsingRims(DWORD* ChooseSpinnerBrand, void* EDX_Unused)
+void __fastcall ChooseSpinnerBrand_StartBrowsingRims(ChooseSpinnerBrand* screen, void* EDX_Unused)
 {
-	ChooseSpinnerBrand_StartBrowsingRims_Game(ChooseSpinnerBrand);
+	ChooseSpinnerBrand_StartBrowsingRims_Game(screen);
 
-	SetDetailsPaneVisibility((char const*)ChooseSpinnerBrand[1], 1);
+	SetDetailsPaneVisibility(screen->PackageName, 1);
 }
 
-void __fastcall ChooseSpinnerBrand_StopBrowsingRims(DWORD* ChooseSpinnerBrand, void* EDX_Unused, bool ass)
+void __fastcall ChooseSpinnerBrand_StopBrowsingRims(ChooseSpinnerBrand* screen, void* EDX_Unused, bool ass)
 {
-	ChooseSpinnerBrand_StopBrowsingRims_Game(ChooseSpinnerBrand, ass);
+	ChooseSpinnerBrand_StopBrowsingRims_Game(screen, ass);
 
-	SetDetailsPaneVisibility((char const*)ChooseSpinnerBrand[1], 0);
+	SetDetailsPaneVisibility(screen->PackageName, 0);
 }

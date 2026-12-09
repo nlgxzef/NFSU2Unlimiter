@@ -3,9 +3,9 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 
-void __fastcall HUD_Customizer_DisplayCurrentHUD(DWORD *HUD_Customizer, void *EDX_Unused, int hud_index)
+void __fastcall HUD_Customizer_DisplayCurrentHUD(MenuScreen* screen, void *EDX_Unused, int hud_index)
 {
-	char const* PackageName = (char const*)HUD_Customizer[1];
+	char const* PackageName = screen->PackageName;
     DWORD prefix_hash = g_displayHUDprefix;
     DWORD texture_hash, tach_fill_hash, lines_hash, redline_hash;
     char StringToHash[29];
@@ -16,7 +16,7 @@ void __fastcall HUD_Customizer_DisplayCurrentHUD(DWORD *HUD_Customizer, void *ED
     bSPrintf(StringToHash, "TACH_FILL_CUSTOM_%02d", hud_index);
     tach_fill_hash = bStringHash(StringToHash);
 
-	DWORD* ride = CarViewer_GetRideInfo(0);
+	RideInfo* ride = (RideInfo*)CarViewer_GetRideInfo(0);
     if (ride)
     {
         // fix tach_fill as it doesn't have prefix by default
@@ -46,11 +46,10 @@ void __fastcall HUD_Customizer_DisplayCurrentHUD(DWORD *HUD_Customizer, void *ED
         texture_hash = bStringHash2(StringToHash, prefix_hash);
         FEngSetTextureHash_Pkg(PackageName, CT_bStringHash("3RDPERSONNEEDLE"), texture_hash);
 
-        DWORD* phys = RidePhysicsInfo_GetCarPhysicsInfo((ride + 4), 1);
+        CarPhysicsInfo* phys = (CarPhysicsInfo*)RidePhysicsInfo_GetCarPhysicsInfo((DWORD*)&ride->mPhysics, 1);
         if (phys)
         {
-            DWORD *engine_info = phys + 496;
-            TachStyle = GetTachStyle(engine_info);
+            TachStyle = GetTachStyle((DWORD*)&phys->Engine);
         }
         
         switch (TachStyle)

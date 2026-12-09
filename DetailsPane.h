@@ -125,7 +125,7 @@ void SetOtherIcons(DWORD* CarPart)
 	if (!CarPart) return;
 
 	// Choose other icons based on the part type
-	int CarSlotID = GetCarSlotIDFromPart(*((BYTE*)CarPart + 4));
+	int CarSlotID = GetCarSlotIDFromPart(((::CarPart*)CarPart)->PartID);
 	int CurrentIconID = 1;
 
 	// Custom widebody
@@ -324,7 +324,7 @@ void UpdateDetailsPane(DWORD *CarPart)
 	}
 
 	// First icon is always the upgrade level icon
-	if (CarPart) DetailsGroup.UpgradeLevel = (*((BYTE*)CarPart + 5) >> 5);
+	if (CarPart) DetailsGroup.UpgradeLevel = (((::CarPart*)CarPart)->GroupNumber_UpgradeLevel >> 5);
 	else DetailsGroup.UpgradeLevel = 0;
 	
 	SetUpgradeGroupIcon(DetailsGroup.UpgradeLevel);
@@ -356,7 +356,8 @@ void SetDetailsPaneVisibility(char const* PackageName, bool visible)
 	}
 }
 
-void RefreshDetailsPane(char const* PackageName, DWORD* PartsList, DWORD* ThumbnailScroller, DWORD* CurrentSelectablePart)
+// scroller: a parts browser's ThumbnailScroller of PartNodes
+void RefreshDetailsPane(char const* PackageName, ThumbnailScroller* scroller)
 {
 	DetailsGroup.PackageName = PackageName;
 	SetDetailsPaneVisibility(PackageName, 1);
@@ -364,18 +365,14 @@ void RefreshDetailsPane(char const* PackageName, DWORD* PartsList, DWORD* Thumbn
 	if (DetailsGroup.Visible)
 	{
 		// populate details pane
-		DWORD* parts_head = PartsList;
-		DWORD* parts_tail = (DWORD*)PartsList[1];
-
-		int PartsCount = bList_TraversebList(parts_head, parts_tail);
-		int Cur = ThumbnailScroller_GetCurrenNodeIndex(ThumbnailScroller);
+		int PartsCount = scroller->NodeList.CountElements();
+		int Cur = ThumbnailScroller_GetCurrenNodeIndex(scroller);
 
 		if (PartsCount)
 		{
-			int UpgradeLevel = 0;
-			DWORD* CurrSelPart = (DWORD*)CurrentSelectablePart;
+			PartNode* CurrSelPart = (PartNode*)scroller->CurrentNode;
 
-			if (CurrSelPart) UpdateDetailsPane((DWORD*)CurrSelPart[11]);
+			if (CurrSelPart) UpdateDetailsPane((DWORD*)CurrSelPart->ThePart);
 
 			FEPrintf_ObjName(DetailsGroup.PackageName, "NUM_PARTS", "%d/%d", Cur, PartsCount);
 		}

@@ -5,7 +5,7 @@
 
 #pragma pack(push, 1)
 
-typedef struct
+struct PerfPart // PerfPackagePart
 {
 	int Index;
 	DWORD NameHash;
@@ -26,9 +26,11 @@ typedef struct
 	int ReplacedByIndex1;
 	int ReplacedByIndex2;
 	BYTE pad[20];
-} PerfPart;
+};
 
 #pragma pack(pop)
+
+static_assert(sizeof(PerfPart) == 0x5C, "PerfPart size");
 
 PerfPart SuperchargerParts[3];
 

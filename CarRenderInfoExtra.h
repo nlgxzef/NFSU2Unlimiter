@@ -28,8 +28,8 @@ DWORD DefaultLicensePlateReplacementTextures[]
 struct CarRenderInfoExtra
 {
 	DWORD /*CarRenderInfo*/* pCarRenderInfo;
-	DWORD /*RideInfo*/* pRideInfo;
-	DWORD /*Car*/* pCar;
+	RideInfo* pRideInfo;
+	Car* pCar;
 
 	bMatrix4 ExhaustFlameColorMatrix;
 	bMatrix4 TireSmokeColorMatrix;
@@ -38,17 +38,20 @@ struct CarRenderInfoExtra
 
 	int OnLights = 0;
 	int BrokenLights = 0;
+	
+	bool CarbonSlot[CARSLOTID_MODEL_NUM] = {};
+
 	float TimeBaseStart = 0.0f;
 
 	DWORD /*TextureInfo*/* pTireTextureInfo = nullptr;
 
 	ReplacementTextureEntry LicensePlateReplacementTextureTable[NUM_LICENSE_PLATE_TEXTURES];
 
-	CarRenderInfoExtra(DWORD* render_info, DWORD* ride, DWORD *car)
+	CarRenderInfoExtra(DWORD* render_info, RideInfo* ride, DWORD *car)
 	{
 		pCarRenderInfo = render_info;
 		pRideInfo = ride;
-		pCar = car;
+		pCar = (Car*)car;
 
 		for (int i = 0; i < NUM_TERRAIN_TYPES; i++)
 		{
@@ -74,7 +77,7 @@ struct CarRenderInfoExtra
 		bTList<AcidEmitter>* EmitterList_CARFX_NITRO = (bTList<AcidEmitter>*)(pCarRenderInfo + (0x4A8 / 4));
 		float hue, lum, sat;
 
-		if (Part && Part[0] != CT_bStringHash("VINYL_L1_COLOR01")) // First color is unused as it's 5, 5, 5 and barely visible.
+		if (Part && ((CarPart*)Part)->PartNameHash != CT_bStringHash("VINYL_L1_COLOR01")) // First color is unused as it's 5, 5, 5 and barely visible.
 		{
 			int r = CarPart_GetAppliedAttributeUParam(Part, CT_bStringHash("RED"), 0);
 			int g = CarPart_GetAppliedAttributeUParam(Part, CT_bStringHash("GREEN"), 0);
@@ -102,7 +105,7 @@ struct CarRenderInfoExtra
 		TerrainTypeInfo* tti = TerrainTypeInfoTable;
 		// Find a way to send them with CarRenderInfo_TriggerEffect instead of TerrainEffectEmitters
 
-		if (Part && Part[0] != CT_bStringHash("VINYL_L1_COLOR01")) // First color is unused as it's 5, 5, 5 and barely visible.
+		if (Part && ((CarPart*)Part)->PartNameHash != CT_bStringHash("VINYL_L1_COLOR01")) // First color is unused as it's 5, 5, 5 and barely visible.
 		{
 			int r = CarPart_GetAppliedAttributeUParam(Part, CT_bStringHash("RED"), 0);
 			int g = CarPart_GetAppliedAttributeUParam(Part, CT_bStringHash("GREEN"), 0);
@@ -150,7 +153,7 @@ struct CarRenderInfoExtra
 			DWORD TireTextureHash = CarPart_GetTextureName(Part);
 			if (TireTextureHash) pTireTextureInfo = (DWORD*)hb_GetTextureInfo.fun(TireTextureHash, 0, 0);
 
-			TexturePainter_PaintTireTexture(pRideInfo, TireTextureHash);
+			TexturePainter_PaintTireTexture((DWORD*)pRideInfo, TireTextureHash);
 		}
 	}
 
@@ -200,7 +203,10 @@ struct CarRenderInfoExtra
 
 	char *RandomizeLicensePlate(int num)
 	{
-		char buf[NUM_LICENSE_PLATE_TEXTURES - 2]; // 9 chars + \0
+		static char buf[NUM_LICENSE_PLATE_TEXTURES - 2]; // 9 chars + \0, static so the caller gets a live buffer
+
+		if (num > (int)sizeof(buf) - 1) num = sizeof(buf) - 1;
+		if (num < 0) num = 0;
 
 		for (int i = 0; i < num; i++)
 		{
@@ -237,6 +243,7 @@ struct CarRenderInfoExtra
 			}
 		}
 
+		buf[num] = 0;
 		return buf;
 	}
 
@@ -258,14 +265,12 @@ struct CarRenderInfoExtra
 
 		int r = NumMorphTargets - 2;
 
-		DWORD* DriverInfo = nullptr;
 		char* DriverName = nullptr;
 		if (pCar)
 		{
-			DriverInfo = (DWORD*)pCar[5];
-			if (DriverInfo)
+			if (pCar->pDriverInfo)
 			{
-				DriverName = (char*)DriverInfo + 0x90C;
+				DriverName = pCar->pDriverInfo->DriverName;
 			}
 		}
 		else if (*(int*)TheGameFlowManager == 3) // // TheGameFlowManager->mCurrentState, no Car in FE
@@ -273,7 +278,7 @@ struct CarRenderInfoExtra
 			DriverName = GetProfileName();
 		}
 
-		if (!DriverName)
+		if (!DriverName || DriverName[0] == '\0')
 		{
 			DriverName = RandomizeLicensePlate(r);
 		}

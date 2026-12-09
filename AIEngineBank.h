@@ -100,7 +100,7 @@ static_assert(CARSFX_LoadedAIEngineBanksEnd == CARSFX_LoadedAIEngineBanks + CARS
 
 void(__thiscall* EAXAITunerCar_ConnectCar_Game)(DWORD* This, DWORD* Car) = (void(__thiscall*)(DWORD*, DWORD*))0x4698D0;
 
-void __declspec(naked) AIEngineBankAppendGuardCodeCave()
+void __declspec(naked) CARSFX_AIEngine_SetupLoadData_BankAppendGuardCodeCave()
 {
 	_asm {
 		mov eax, ds: [CARSFX_CurLoadedAIBank]
@@ -204,5 +204,5 @@ void InitAIEngineBank()
 
 	injector::MakeCALL(0x476B9F, CSTATEMGR_AICar_ResolveEngineBankLoading, true); // its only caller
 
-	injector::MakeJMP(0x465EAC, AIEngineBankAppendGuardCodeCave, true); // CARSFX_AIEngine::SetupLoadData
+	injector::MakeJMP(0x465EAC, CARSFX_AIEngine_SetupLoadData_BankAppendGuardCodeCave, true); // CARSFX_AIEngine::SetupLoadData
 }

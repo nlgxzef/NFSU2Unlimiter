@@ -8,13 +8,79 @@
 
 #define _PartNode_vtbl 0x79AFDC
 
-void __fastcall PartSelectionScreen_DoSpecialScroll(DWORD* PartSelectionScreen, void* EDX_Unused, DWORD* CategoryNode, bool on)
+// A PartNode the way BuildPartsList builds one (inline in the game; malloc 0x30, vtable 0x79AFDC)
+PartNode* PartNode_New(CarPart* part)
 {
-    if (CategoryNode)
+    PartNode* node = (PartNode*)j__malloc(sizeof(PartNode));
+    if (!node) return nullptr;
+
+    node->vtbl = (void*)_PartNode_vtbl;
+    node->Item = (unsigned int)part;
+    node->FEngObject = nullptr;
+    node->XPos = 0.0f;
+    node->YPos = 0.0f;
+    node->IsGreyOut = false;
+    node->IsFlashable = true;
+    node->Locked = false;
+    node->field_23 = false;
+    node->ThePart = part;
+    return node;
+}
+
+// A CategoryNode the way SetupCarbonParts builds one (inline in the game; malloc 0x40, vtable 0x79BE34)
+CategoryNode* CategoryNode_New(unsigned int CarSlotID, unsigned int NameHash, bool locked)
+{
+    CategoryNode* node = (CategoryNode*)j__malloc(sizeof(CategoryNode));
+    if (!node) return nullptr;
+
+    node->vtbl = (void*)_CategoryNode_vtbl;
+    node->Item = CarSlotID;
+    node->FEngObject = nullptr;
+    node->XPos = 0.0f;
+    node->YPos = 0.0f;
+    node->IsGreyOut = false;
+    node->IsFlashable = true;
+    node->Locked = locked;
+    node->field_23 = true;
+    node->NameHash = NameHash;
+    node->CurrentPart = nullptr;
+    node->SnapToInstalledPart = true;
+    node->PartsList.InitList();
+    return node;
+}
+
+// Adds a node to a scroller and sets its icon; returns the node's FEObject or null
+FEObject* ThumbnailScroller_AddNodeWithIcon(ThumbnailScroller* scroller, ThumbnailNode* node, unsigned int icon)
+{
+    FEObject* obj = ThumbnailScroller_AddNode(scroller, node, 1, -1);
+    if (obj && obj->Handle != icon)
+    {
+        obj->Handle = icon;
+        obj->Flags |= 0x400000u; // needs refresh
+    }
+    return obj;
+}
+
+// Appends a SelectablePart the way the game's parts lists do (malloc 0x10)
+SelectablePart* SelectablePart_AddTail(bTList<SelectablePart>* list, CarPart* part)
+{
+    SelectablePart* node = (SelectablePart*)j__malloc(sizeof(SelectablePart));
+    if (!node) return nullptr;
+
+    node->ThePart = part;
+    node->field_0C = 0;
+    list->AddTail(node);
+    return node;
+}
+
+
+void __fastcall PartSelectionScreen_DoSpecialScroll(PartSelectionScreen* screen, void* EDX_Unused, ThumbnailNode* category, bool on)
+{
+    if (category)
     {
         if (dword_838990 == 0)
         {
-            int CarSlotID = CategoryNode[3];
+            int CarSlotID = category->Item;
             GetAndDoFEPartAnim(CarSlotID, on, 1.0f);
 
             if (!on && (CarSlotID == CARSLOTID_HEADLIGHT || CarSlotID == CARSLOTID_BRAKELIGHT))
@@ -25,7 +91,7 @@ void __fastcall PartSelectionScreen_DoSpecialScroll(DWORD* PartSelectionScreen, 
     }
 }
 
-void PartSelectionScreen_AddCategoryCarbonChecked(DWORD* PSS, unsigned int TextureHash, unsigned int LanguageHash)
+void PartSelectionScreen_AddCategoryCarbonChecked(PartSelectionScreen* PSS, unsigned int TextureHash, unsigned int LanguageHash)
 {
     static const int CarbonSlots[] =
     {
@@ -43,7 +109,7 @@ void PartSelectionScreen_AddCategoryCarbonChecked(DWORD* PSS, unsigned int Textu
     }
 }
 
-void PartSelectionScreen_AddCategoryChecked(DWORD* PSS, unsigned int CarSlotID, unsigned int TextureHash, unsigned int LanguageHash, bool unk)
+void PartSelectionScreen_AddCategoryChecked(PartSelectionScreen* PSS, unsigned int CarSlotID, unsigned int TextureHash, unsigned int LanguageHash, bool unk)
 {
     if (PartLink_IsSlotHidden((int)CarSlotID)) return;
 
@@ -53,9 +119,9 @@ void PartSelectionScreen_AddCategoryChecked(DWORD* PSS, unsigned int CarSlotID, 
 bool PartLinkStripHidden[CARSLOTID_NUM];
 DWORD PartLinkStripSwapTarget[CARSLOTID_NUM];
 
-void __fastcall PartSelectionScreen_RefreshHeader(DWORD* PartSelectionScreen, void* EDX_Unused); // defined below
+void __fastcall PartSelectionScreen_RefreshHeader(PartSelectionScreen* screen, void* EDX_Unused); // defined below
 
-void __fastcall PartSelectionScreen_SetupBodyShop(DWORD* PartSelectionScreen, void* EDX_Unused)
+void __fastcall PartSelectionScreen_SetupBodyShop(PartSelectionScreen* screen, void* EDX_Unused)
 {
     RideInfo_UpdatePartsEnabled((RideInfo*)gTheRideInfo, nullptr);
 
@@ -63,166 +129,147 @@ void __fastcall PartSelectionScreen_SetupBodyShop(DWORD* PartSelectionScreen, vo
     DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
     int CarTypeID = (*(int(__thiscall**)(int))(*(DWORD*)FECarConfig + 4))(FECarConfig);
 
-    char const* PartSelectionScreenPackage = (char const*)PartSelectionScreen[1];
+    char const* PartSelectionScreenPackage = screen->PackageName;
 
-    PartSelectionScreen_ResetCategories(&PartSelectionScreen[19]);
+    PartSelectionScreen_ResetCategories(&screen->Categories);
     if (CarConfigs[CarTypeID].BodyShop.FrontBumper)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_FRONT_BUMPER,
             CarConfigs[CarTypeID].Icons.BodyShopFrontBumper,
             CarConfigs[CarTypeID].Names.BodyShopFrontBumper,
             0); // FRONT_BUMPER
     
     if (CarConfigs[CarTypeID].BodyShop.RearBumper)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_REAR_BUMPER,
             CarConfigs[CarTypeID].Icons.BodyShopRearBumper,
             CarConfigs[CarTypeID].Names.BodyShopRearBumper,
             0); // REAR_BUMPER
     
     if (CarConfigs[CarTypeID].BodyShop.Skirt)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_SKIRT,
             CarConfigs[CarTypeID].Icons.BodyShopSkirt,
             CarConfigs[CarTypeID].Names.BodyShopSkirt,
             0); // SKIRT
     
     if (CarConfigs[CarTypeID].BodyShop.Fender)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_FENDER,
             CarConfigs[CarTypeID].Icons.BodyShopFender,
             CarConfigs[CarTypeID].Names.BodyShopFender,
             0); // FENDER
  
     if (CarConfigs[CarTypeID].BodyShop.Quarter)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_QUARTER,
             CarConfigs[CarTypeID].Icons.BodyShopQuarter,
             CarConfigs[CarTypeID].Names.BodyShopQuarter,
             0); // QUARTER
     
     if (CarConfigs[CarTypeID].BodyShop.Spoiler)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_SPOILER,
             CarConfigs[CarTypeID].Icons.BodyShopSpoiler,
             CarConfigs[CarTypeID].Names.BodyShopSpoiler,
             0); // SPOILER
     
     if (CarConfigs[CarTypeID].BodyShop.Hood)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_HOOD,
             CarConfigs[CarTypeID].Icons.BodyShopHood,
             CarConfigs[CarTypeID].Names.BodyShopHood,
             0); // HOOD
 
     if (CarConfigs[CarTypeID].BodyShop.Engine && !CarConfigs[CarTypeID].Main.SyncVisualPartsWithPhysics)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_ENGINE,
             CarConfigs[CarTypeID].Icons.BodyShopEngine,
             CarConfigs[CarTypeID].Names.BodyShopEngine,
             0); // ENGINE
     
     if (CarConfigs[CarTypeID].BodyShop.Trunk)
-        PartSelectionScreen_AddCategoryChecked(PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_TRUNK,
             CarConfigs[CarTypeID].Icons.BodyShopTrunk,
             CarConfigs[CarTypeID].Names.BodyShopTrunk,
             0); // TRUNK
     
     if (CarConfigs[CarTypeID].BodyShop.RoofScoops)
-        PartSelectionScreen_AddCategoryChecked(PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_ROOF,
             CarConfigs[CarTypeID].Icons.BodyShopRoofScoops,
             CarConfigs[CarTypeID].Names.BodyShopRoofScoops,
             0); // ROOF
     
     if (CarConfigs[CarTypeID].BodyShop.Interior)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_BASE,
             CarConfigs[CarTypeID].Icons.BodyShopInterior,
             CarConfigs[CarTypeID].Names.BodyShopInterior,
             0); // BASE
     
     if (CarConfigs[CarTypeID].BodyShop.Roof)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_TOP,
             CarConfigs[CarTypeID].Icons.BodyShopRoof,
             CarConfigs[CarTypeID].Names.BodyShopRoof,
             0); // TOP
     
     if (CarConfigs[CarTypeID].BodyShop.Headlights)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_HEADLIGHT,
             CarConfigs[CarTypeID].Icons.BodyShopHeadlights,
             CarConfigs[CarTypeID].Names.BodyShopHeadlights,
             0); // HEADLIGHT
     
     if (CarConfigs[CarTypeID].BodyShop.Taillights)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_BRAKELIGHT,
             CarConfigs[CarTypeID].Icons.BodyShopTaillights,
             CarConfigs[CarTypeID].Names.BodyShopTaillights,
             0); // BRAKELIGHT
     
     if (CarConfigs[CarTypeID].BodyShop.Mirrors)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_WING_MIRROR,
             CarConfigs[CarTypeID].Icons.BodyShopMirrors,
             CarConfigs[CarTypeID].Names.BodyShopMirrors,
             0); // WING_MIRROR
     
     if (CarConfigs[CarTypeID].BodyShop.Exhaust)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_EXHAUST,
             CarConfigs[CarTypeID].Icons.BodyShopExhaust,
             CarConfigs[CarTypeID].Names.BodyShopExhaust,
             0); // EXHAUST
     
     if (CarConfigs[CarTypeID].BodyShop.Rims)
-        PartSelectionScreen_AddCategoryRims(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryRims(screen,
             CarConfigs[CarTypeID].Icons.BodyShopRims,
             CarConfigs[CarTypeID].Names.BodyShopRims);
 
     if (CarConfigs[CarTypeID].BodyShop.Tires)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_UL_TIRE_TEXTURE,
             CarConfigs[CarTypeID].Icons.BodyShopTires,
             CarConfigs[CarTypeID].Names.BodyShopTires,
             0); // TIRES
 
     if (CarConfigs[CarTypeID].BodyShop.Brakes && !CarConfigs[CarTypeID].Main.SyncBrakesWithPhysics)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_FRONT_BRAKE,
             CarConfigs[CarTypeID].Icons.BodyShopBrakes,
             CarConfigs[CarTypeID].Names.BodyShopBrakes,
             0); // FRONT_BRAKE
     
     if (CarConfigs[CarTypeID].BodyShop.CarbonFiber)
-        PartSelectionScreen_AddCategoryCarbonChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryCarbonChecked(screen,
             CarConfigs[CarTypeID].Icons.BodyShopCarbonFiber,
             CarConfigs[CarTypeID].Names.BodyShopCarbonFiber);
     
     if (CarConfigs[CarTypeID].BodyShop.WideBodyKits)
-        PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+        PartSelectionScreen_AddCategoryChecked(screen,
             CARSLOTID_WIDE_BODY,
             CarConfigs[CarTypeID].Icons.BodyShopWideBodyKits,
             CarConfigs[CarTypeID].Names.BodyShopWideBodyKits,
@@ -288,8 +335,7 @@ void __fastcall PartSelectionScreen_SetupBodyShop(DWORD* PartSelectionScreen, vo
     for (int i = 0; i < NumAttachments; i++)
     {
         if (AttachmentAvailable[i])
-            PartSelectionScreen_AddCategoryChecked(
-            PartSelectionScreen,
+            PartSelectionScreen_AddCategoryChecked(screen,
             AttachmentSlots[i],
             AttachmentIcons[i],
             AttachmentNames[i],
@@ -306,7 +352,7 @@ void __fastcall PartSelectionScreen_SetupBodyShop(DWORD* PartSelectionScreen, vo
         FEngSetLastButton(PartSelectionScreenPackage, 1);
     }
     unsigned int LastButton = FEngGetLastButton(PartSelectionScreenPackage);
-    ThumbnailScroller_SnapToItem(&PartSelectionScreen[19], LastButton);
+    ThumbnailScroller_SnapToItem(&screen->Categories, LastButton);
 
     for (int i = 0; i < CARSLOTID_NUM; i++)
     {
@@ -314,10 +360,10 @@ void __fastcall PartSelectionScreen_SetupBodyShop(DWORD* PartSelectionScreen, vo
         PartLinkStripSwapTarget[i] = PartLinkSwapTarget[i];
     }
 
-    //PartSelectionScreen_DoSpecialScroll(PartSelectionScreen, EDX_Unused, PartSelectionScreen[22], 1);
+    //PartSelectionScreen_DoSpecialScroll(screen, EDX_Unused, PartSelectionScreen[22], 1);
 }
 
-void __fastcall PartSelectionScreen_RefreshBodyShopLinks(DWORD* PartSelectionScreen, void* EDX_Unused)
+void __fastcall PartSelectionScreen_RefreshBodyShopLinks(PartSelectionScreen* screen, void* EDX_Unused)
 {
     PartLink_Resolve((DWORD*)gTheRideInfo); // the installed car, not the preview
 
@@ -332,9 +378,9 @@ void __fastcall PartSelectionScreen_RefreshBodyShopLinks(DWORD* PartSelectionScr
     }
     if (!Changed) return;
 
-    PartSelectionScreen_SetupBodyShop(PartSelectionScreen, EDX_Unused);
-    PartSelectionScreen_RefreshHeader(PartSelectionScreen, EDX_Unused);
-    ThumbnailScroller_SetVisibility(&PartSelectionScreen[19], 1);
+    PartSelectionScreen_SetupBodyShop(screen, EDX_Unused);
+    PartSelectionScreen_RefreshHeader(screen, EDX_Unused);
+    ThumbnailScroller_SetVisibility(&screen->Categories, 1);
 }
 
 int __cdecl GetMenuIDForVinylGroup(unsigned int group)
@@ -356,15 +402,15 @@ int __cdecl GetMenuIDForVinylGroup(unsigned int group)
     return result;
 }
 
-void __fastcall PartSelectionScreen_SetupVinyls(DWORD* PartSelectionScreen, void* EDX_Unused)
+void __fastcall PartSelectionScreen_SetupVinyls(PartSelectionScreen* screen, void* EDX_Unused)
 {
     // Read Part Options for the car
     DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
     int CarTypeID = (*(int(__thiscall**)(int))(*(DWORD*)FECarConfig + 4))(FECarConfig);
 
-    char const* PartSelectionScreenPackage = (char const*)PartSelectionScreen[1];
+    char const* PartSelectionScreenPackage = screen->PackageName;
 
-    PartSelectionScreen_ResetCategories(&PartSelectionScreen[19]);
+    PartSelectionScreen_ResetCategories(&screen->Categories);
 
     // Add categories
     bool HasNoCustomVinyls = CarConfigs[CarTypeID].Paint.VinylsCustom == 0;
@@ -391,7 +437,7 @@ void __fastcall PartSelectionScreen_SetupVinyls(DWORD* PartSelectionScreen, void
             VinylBrandNameHash = VinylGroups[i].StringHash;
         }
 
-        PartSelectionScreen_AddVinylCategory(PartSelectionScreen, VinylGroups[i].Index, VinylBrandIconHash, VinylBrandNameHash);
+        PartSelectionScreen_AddVinylCategory(screen, VinylGroups[i].Index, VinylBrandIconHash, VinylBrandNameHash);
     }
 
     unsigned int LastButton = FEngGetLastButton(PartSelectionScreenPackage);
@@ -403,16 +449,16 @@ void __fastcall PartSelectionScreen_SetupVinyls(DWORD* PartSelectionScreen, void
 
         if (InstalledVinyl)
         {
-			LastButton = *((BYTE*)InstalledVinyl + 5) & 0x1F;
+			LastButton = ((CarPart*)InstalledVinyl)->GroupNumber_UpgradeLevel & 0x1F;
             FEngSetLastButton(PartSelectionScreenPackage, LastButton);
         }
     }
     
-    ThumbnailScroller_SnapToItem(&PartSelectionScreen[19], LastButton);
+    ThumbnailScroller_SnapToItem(&screen->Categories, LastButton);
 
-    *((BYTE*)PartSelectionScreen + 471) = 1;
-    *((BYTE*)PartSelectionScreen + 465) = 1;
-    PartSelectionScreen[10] = 0x6109E4B5;
+    screen->InVinylMenu = 1;
+    screen->field_1D1 = 1;
+    screen->uiHelpHash = 0x6109E4B5;
 }
 
 bool DoesPaintPartMatchFilter(DWORD* TheCarPart, DWORD AttributeHash, int DefaultValue, int PartAttribFilter, int CarSlotID)
@@ -430,10 +476,8 @@ bool DoesPaintPartMatchFilter(DWORD* TheCarPart, DWORD AttributeHash, int Defaul
     return 1;
 }
 
-int GetPartsList(int CarSlotID, DWORD* PartsBList, unsigned int PartAttribFilter, unsigned int Unk)
+int GetPartsList(int CarSlotID, bTList<SelectablePart>* PartsList, unsigned int PartAttribFilter, unsigned int Unk)
 {
-    DWORD* NewBNode; // eax MAPDST
-    DWORD* BTail; // ecx MAPDST
     int PartsCount = 0; // eax MAPDST
 
     int SomethingUnk = *(int*)0x8389B0;
@@ -484,31 +528,14 @@ int GetPartsList(int CarSlotID, DWORD* PartsBList, unsigned int PartAttribFilter
         while (TheCarPart)
         {
             unsigned int IsCF = CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("CARBONFIBRE"), 0) != 0 ? 666 : 0;
-            if (*((char*)TheCarPart + 4) == CarPartID && PartAttribFilter == IsCF)
+            if (((CarPart*)TheCarPart)->PartID == CarPartID && PartAttribFilter == IsCF)
             {
                 if (IsCarPartOffered(CarCustomizeManager_GetPartUnlockFilter(), CarSlotID, TheCarPart, SomethingUnk, FirstCandidate)
-                    && (CarSlotID != CARSLOTID_HOOD || (*((BYTE*)TheCarPart + 5) & 0x1F) != 5)
+                    && (CarSlotID != CARSLOTID_HOOD || (((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1F) != 5)
                     && !PartLink_IsHiddenFromMenu(TheCarPart) && !PartLink_IsSlotHidden(CarSlotID)
                     && PartLink_IsPartFiltered(TheCarPart, CarTypeID, CarSlotID))
                 {
-                    NewBNode = (DWORD*)j__malloc(0x10u);
-                    if (NewBNode)
-                    {
-                        NewBNode[2] = (DWORD)TheCarPart;
-                        NewBNode[3] = 0;
-
-                        BTail = (DWORD*)PartsBList[1];
-                        *BTail = (DWORD)NewBNode;
-                        PartsBList[1] = (DWORD)NewBNode;
-                        NewBNode[1] = (DWORD)BTail;
-                        *NewBNode = (DWORD)PartsBList;
-
-                        ++PartsCount;
-                    }
-                    else
-                    {
-                        NewBNode = 0;
-                    }
+                    if (SelectablePart_AddTail(PartsList, (CarPart*)TheCarPart)) ++PartsCount;
                 }
             }
 
@@ -519,26 +546,9 @@ int GetPartsList(int CarSlotID, DWORD* PartsBList, unsigned int PartAttribFilter
     case CARSLOTID_REAR_WHEEL:
         while (TheCarPart)
         {
-            if (*((char*)TheCarPart + 4) == CarPartID && IsRimAvailable(CarTypeID, TheCarPart, PartAttribFilter))
+            if (((CarPart*)TheCarPart)->PartID == CarPartID && IsRimAvailable(CarTypeID, TheCarPart, PartAttribFilter))
             {
-                NewBNode = (DWORD*)j__malloc(0x10u);
-                if (NewBNode)
-                {
-                    NewBNode[2] = (DWORD)TheCarPart;
-                    NewBNode[3] = 0;
-
-                    BTail = (DWORD*)PartsBList[1];
-                    *BTail = (DWORD)NewBNode;
-                    PartsBList[1] = (DWORD)NewBNode;
-                    NewBNode[1] = (DWORD)BTail;
-                    *NewBNode = (DWORD)PartsBList;
-
-                    ++PartsCount;
-                }
-                else
-                {
-                    NewBNode = 0;
-                }
+                if (SelectablePart_AddTail(PartsList, (CarPart*)TheCarPart)) ++PartsCount;
             }
 
             TheCarPart = CarPartDatabase_NewGetNextCarPart((DWORD*)_CarPartDB, TheCarPart, CarTypeID, CarSlotID, 0, -1);
@@ -553,24 +563,7 @@ int GetPartsList(int CarSlotID, DWORD* PartsBList, unsigned int PartAttribFilter
     case CARSLOTID_DECAL_RIGHT_QUARTER:
         while (TheCarPart)
         {
-            NewBNode = (DWORD*)j__malloc(0x10u);
-            if (NewBNode)
-            {
-                NewBNode[2] = (DWORD)TheCarPart;
-                NewBNode[3] = 0;
-
-                BTail = (DWORD*)PartsBList[1];
-                *BTail = (DWORD)NewBNode;
-                PartsBList[1] = (DWORD)NewBNode;
-                NewBNode[1] = (DWORD)BTail;
-                *NewBNode = (DWORD)PartsBList;
-
-                ++PartsCount;
-            }
-            else
-            {
-                NewBNode = 0;
-            }
+            if (SelectablePart_AddTail(PartsList, (CarPart*)TheCarPart)) ++PartsCount;
 
             TheCarPart = CarPartDatabase_NewGetNextCarPart((DWORD*)_CarPartDB, TheCarPart, CarTypeID, CarSlotID, 0, -1);
         }
@@ -616,27 +609,10 @@ int GetPartsList(int CarSlotID, DWORD* PartsBList, unsigned int PartAttribFilter
                 TheCarPart = CarPartDatabase_NewGetFirstCarPart((DWORD*)_CarPartDB, CarTypeID, BogusCarSlotID, 0, -1);
                 while (TheCarPart)
                 {
-                    if (*((char*)TheCarPart + 4) == GetCarPartFromSlot(BogusCarSlotID)
+                    if (((CarPart*)TheCarPart)->PartID == GetCarPartFromSlot(BogusCarSlotID)
                         && DoesPaintPartMatchFilter(TheCarPart, CT_bStringHash("BRAND_NAME"), 0, PartAttribFilter, CarSlotID))
                     {
-                        NewBNode = (DWORD*)j__malloc(0x10u);
-                        if (NewBNode)
-                        {
-                            NewBNode[2] = (DWORD)TheCarPart;
-                            NewBNode[3] = 0;
-
-                            BTail = (DWORD*)PartsBList[1];
-                            *BTail = (DWORD)NewBNode;
-                            PartsBList[1] = (DWORD)NewBNode;
-                            NewBNode[1] = (DWORD)BTail;
-                            *NewBNode = (DWORD)PartsBList;
-
-                            ++PartsCount;
-                        }
-                        else
-                        {
-                            NewBNode = 0;
-                        }
+                        if (SelectablePart_AddTail(PartsList, (CarPart*)TheCarPart)) ++PartsCount;
                     }
 
                     TheCarPart = CarPartDatabase_NewGetNextCarPart((DWORD*)_CarPartDB, TheCarPart, CarTypeID, BogusCarSlotID, 0, -1);
@@ -647,27 +623,10 @@ int GetPartsList(int CarSlotID, DWORD* PartsBList, unsigned int PartAttribFilter
         {
             while (TheCarPart)
             {
-                if (*((char*)TheCarPart + 4) == CarPartID
+                if (((CarPart*)TheCarPart)->PartID == CarPartID
                     && DoesPaintPartMatchFilter(TheCarPart, CT_bStringHash("BRAND_NAME"), 0, PartAttribFilter, CarSlotID))
                 {
-                    NewBNode = (DWORD*)j__malloc(0x10u);
-                    if (NewBNode)
-                    {
-                        NewBNode[2] = (DWORD)TheCarPart;
-                        NewBNode[3] = 0;
-
-                        BTail = (DWORD*)PartsBList[1];
-                        *BTail = (DWORD)NewBNode;
-                        PartsBList[1] = (DWORD)NewBNode;
-                        NewBNode[1] = (DWORD)BTail;
-                        *NewBNode = (DWORD)PartsBList;
-
-                        ++PartsCount;
-                    }
-                    else
-                    {
-                        NewBNode = 0;
-                    }
+                    if (SelectablePart_AddTail(PartsList, (CarPart*)TheCarPart)) ++PartsCount;
                 }
 
                 TheCarPart = CarPartDatabase_NewGetNextCarPart((DWORD*)_CarPartDB, TheCarPart, CarTypeID, CarSlotID, 0, -1);
@@ -681,29 +640,12 @@ int GetPartsList(int CarSlotID, DWORD* PartsBList, unsigned int PartAttribFilter
     case CARSLOTID_VINYL_LAYER3:
         while (TheCarPart)
         {
-            if (*((char*)TheCarPart + 4) == CarPartID && (*((BYTE*)TheCarPart + 5) & 0x1F) == PartAttribFilter)
+            if (((CarPart*)TheCarPart)->PartID == CarPartID && (((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1F) == PartAttribFilter)
             {
                 if (IsCarPartOffered(CarCustomizeManager_GetPartUnlockFilter(), CarSlotID, TheCarPart, SomethingUnk, FirstCandidate)
-                    && ((*((BYTE*)TheCarPart + 5) & 0x1F) != 22))
+                    && ((((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1F) != 22))
                 {
-                    NewBNode = (DWORD*)j__malloc(0x10u);
-                    if (NewBNode)
-                    {
-                        NewBNode[2] = (DWORD)TheCarPart;
-                        NewBNode[3] = 0;
-
-                        BTail = (DWORD*)PartsBList[1];
-                        *BTail = (DWORD)NewBNode;
-                        PartsBList[1] = (DWORD)NewBNode;
-                        NewBNode[1] = (DWORD)BTail;
-                        *NewBNode = (DWORD)PartsBList;
-
-                        ++PartsCount;
-                    }
-                    else
-                    {
-                        NewBNode = 0;
-                    }
+                    if (SelectablePart_AddTail(PartsList, (CarPart*)TheCarPart)) ++PartsCount;
                 }
             }
 
@@ -716,105 +658,62 @@ int GetPartsList(int CarSlotID, DWORD* PartsBList, unsigned int PartAttribFilter
     return PartsCount;
 }
 
-void __fastcall PartSelectionScreen_BuildPartsList(DWORD* PartSelectionScreen, void* EDX_Unused, int slot)
+void __fastcall PartSelectionScreen_BuildPartsList(PartSelectionScreen* screen, void* EDX_Unused, int slot)
 {
-    DWORD* Node; // ebx
-    DWORD* PartsListHead; // eax
-    DWORD* CurrPart; // esi
-    DWORD* APartNode; // eax
-    DWORD* CarPart; // ecx
-    DWORD* NewNode; // eax
-    DWORD* InstalledPart; // esi
-    DWORD* VinylInSetup; // eax
-    DWORD* v11; // eax
-    DWORD* PartsListTail; // [esp+8h] [ebp-8h]
-    DWORD* CategoryNode; // [esp+8h] [ebp-8h]
-    DWORD* ThumbnailScroller; // [esp+Ch] [ebp-4h]
+    ThumbnailScroller* scroller = &screen->Parts;
+    PartSelectionScreen_ResetCategories(scroller);
+    screen->NumParts = 0;
 
-    ThumbnailScroller = PartSelectionScreen + 44;
-    PartSelectionScreen_ResetCategories(ThumbnailScroller);
-    Node = 0;
-    PartsListHead = (DWORD*)(PartSelectionScreen[22] + 56);
-    PartSelectionScreen[114] = 0;
-    PartsListTail = PartsListHead;
-    if ((DWORD*)*PartsListHead != PartsListHead)
+    CategoryNode* category = (CategoryNode*)screen->Categories.CurrentNode;
+    bTList<SelectablePart>& PartsList = category->PartsList;
+    if (PartsList.IsEmpty()) return;
+
+    for (SelectablePart* selPart = PartsList.GetHead();
+        selPart != (SelectablePart*)PartsList.EndOfList();
+        selPart = selPart->GetNext())
     {
-        CurrPart = (DWORD*)*PartsListHead;
-        do
+        CarPart* part = selPart->ThePart;
+        FEObject* obj = ThumbnailScroller_AddNode(scroller, PartNode_New(part), 1, -1);
+        if (obj)
         {
-            APartNode = (DWORD*)j__malloc(0x30u);
-            if (APartNode)
-            {
-                CarPart = (DWORD*)CurrPart[2];
-                APartNode[3] = (DWORD)CarPart;
-                APartNode[4] = 0;
-                APartNode[5] = 0;
-                APartNode[6] = 0;
-                *((BYTE*)APartNode + 32) = 0;
-                *((BYTE*)APartNode + 33) = 1;
-                *((BYTE*)APartNode + 34) = 0;
-                *((BYTE*)APartNode + 35) = 0;
-                *APartNode = _PartNode_vtbl;
-                APartNode[11] = (DWORD)CarPart;
-            }
-            else
-            {
-                APartNode = 0;
-            }
-            NewNode = ThumbnailScroller_AddNode(ThumbnailScroller, APartNode, 1, -1);
-            if (NewNode/* && NewNode[9] != 0x73C4EC2D*/)
-            {
-                if (CarPart)
-                {
-                    NewNode[9] = CarPart_GetAppliedAttributeUParam(CarPart, CT_bStringHash("TEXTUREHASH"), CT_bStringHash("GENERIC_ICON_PARTS")); // Icon via attribute
-                }
-                else
-                {
-                    NewNode[9] = CT_bStringHash("GENERIC_ICON_PARTS"); // GENERIC_ICON_PARTS
-                }
-                NewNode[7] |= 0x400000u;
-            }
-            ++PartSelectionScreen[114];
-            CurrPart = (DWORD*)*CurrPart;
-        } while (CurrPart != PartsListTail);
-        CategoryNode = (DWORD*)PartSelectionScreen[22];
-        if (!CategoryNode)
-            goto LABEL_23;
-        if (*((BYTE*)PartSelectionScreen + 471))
-        {
-            InstalledPart = RideInfo_GetPart((DWORD*)gTheRideInfo, *(int*)_CurrCarSlotID);
-            if (InstalledPart)
-                goto LABEL_16;
-            VinylInSetup = CarCustomizeManager_GetVinylInSetup((DWORD*)gCarCustomizeManager, *(int*)_CurrCarSlotID);
+            obj->Handle = part
+                ? CarPart_GetAppliedAttributeUParam((DWORD*)part, CT_bStringHash("TEXTUREHASH"), CT_bStringHash("GENERIC_ICON_PARTS")) // Icon via attribute
+                : CT_bStringHash("GENERIC_ICON_PARTS");
+            obj->Flags |= 0x400000u;
         }
-        else
-        {
-            VinylInSetup = RideInfo_GetPart((DWORD*)gTheRideInfo, slot);
-        }
-        InstalledPart = VinylInSetup;
-    LABEL_16:
-        if (*((BYTE*)CategoryNode + 52)
-            && InstalledPart
-            && (!*((BYTE*)PartSelectionScreen + 469) || CarPart_GetAppliedAttributeUParam(InstalledPart, CT_bStringHash("CARBONFIBRE"), 0)) // CARBONFIBRE
-            && (!*((BYTE*)PartSelectionScreen + 471) || (*((BYTE*)InstalledPart + 5) & 0x1F) == (BYTE)slot))
-        {
-            ThumbnailScroller_SnapToItem(ThumbnailScroller, (int)InstalledPart);
-        LABEL_26:
-            *((BYTE*)ThumbnailScroller + 47) = 1;
-            ThumbnailScroller_SetVisibility(ThumbnailScroller, 1);
-            return;
-        }
-    LABEL_23:
-        v11 = (DWORD*)ThumbnailScroller[1];
-        if (v11)
-            Node = v11 - 1;
-        ThumbnailScroller_SnapToNode(ThumbnailScroller, Node);
-        goto LABEL_26;
+        ++screen->NumParts;
     }
+
+    // Snap to the installed part if the category asks for it, else to the first part
+    DWORD* InstalledPart = nullptr;
+    if (screen->InVinylMenu)
+    {
+        InstalledPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, *(int*)_CurrCarSlotID);
+        if (!InstalledPart) InstalledPart = CarCustomizeManager_GetVinylInSetup((DWORD*)gCarCustomizeManager, *(int*)_CurrCarSlotID);
+    }
+    else
+    {
+        InstalledPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, slot);
+    }
+
+    if (category->SnapToInstalledPart
+        && InstalledPart
+        && (!screen->InCarbonFibreMenu || CarPart_GetAppliedAttributeUParam(InstalledPart, CT_bStringHash("CARBONFIBRE"), 0)) // CARBONFIBRE
+        && (!screen->InVinylMenu || (((CarPart*)InstalledPart)->GroupNumber_UpgradeLevel & 0x1F) == (BYTE)slot))
+    {
+        ThumbnailScroller_SnapToItem(scroller, (unsigned int)InstalledPart);
+    }
+    else
+    {
+        ThumbnailScroller_SnapToNode(scroller, scroller->GetHead());
+    }
+
+    scroller->field_2F = 1;
+    ThumbnailScroller_SetVisibility(scroller, 1);
 }
 
 // 0x566B7A
-void __declspec(naked) WidebodyWarningCodeCave()
+void __declspec(naked) PartSelectionScreen_NotificationMessage_WidebodyWarningCodeCave()
 {
     _asm
     {
@@ -839,7 +738,7 @@ void __declspec(naked) WidebodyWarningCodeCave()
     }
 }
 /*
-void __declspec(naked) WidebodyWarningCodeCave()
+void __declspec(naked) PartSelectionScreen_NotificationMessage_WidebodyWarningCodeCave()
 {
     _asm
     {
@@ -864,7 +763,7 @@ void __declspec(naked) WidebodyWarningCodeCave()
     }
 }*/
 
-char const* __fastcall PartSelectionScreen_GetPartName(DWORD* PartSelectionScreen, void* EDX_Unused, DWORD* TheCarPart)
+char const* __fastcall PartSelectionScreen_GetPartName(PartSelectionScreen* screen, void* EDX_Unused, DWORD* TheCarPart)
 {
     unsigned int AppliedAttributeUParam; // eax
     char const* result; // eax
@@ -882,15 +781,14 @@ char const* __fastcall PartSelectionScreen_GetPartName(DWORD* PartSelectionScree
 
 bool PartSelectionScreen_CanPaintThisPart(DWORD* TheCarPart)
 {
-    int UpgradeLevel = (*((BYTE*)TheCarPart + 5) >> 5);
-    int CarSlotID = *((BYTE*)TheCarPart + 4);
+    int UpgradeLevel = (((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel >> 5);
+    int CarSlotID = ((CarPart*)TheCarPart)->PartID;
     bool Paint = 0;
 
     switch (CarSlotID)
     {
         case CARSLOTID_ENGINE:
         case CARSLOTID_TRUNK_AUDIO:
-        case CARSLOTID_FRONT_BRAKE:
             Paint = (UpgradeLevel > 2) || (CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("UNPAINTABLE"), 1) == 0);
             break;
         case CARSLOTID_SPOILER:
@@ -902,8 +800,11 @@ bool PartSelectionScreen_CanPaintThisPart(DWORD* TheCarPart)
             break;
         case CARSLOTID_FRONT_WHEEL:
         case CARSLOTID_REAR_WHEEL:
+        case CARSLOTID_FRONT_BRAKE:
+        case CARSLOTID_REAR_BRAKE:
         case CARSLOTID_EXHAUST:
-            Paint = (UpgradeLevel > 0);
+            Paint = (UpgradeLevel > 0)
+                && (CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("UNPAINTABLE"), 0) == 0);
             break;
         case CARSLOTID_FRONT_BUMPER:
         case CARSLOTID_REAR_BUMPER:
@@ -919,8 +820,8 @@ bool PartSelectionScreen_CanPaintThisPart(DWORD* TheCarPart)
 
 bool PartSelectionScreen_CanNeonThisPart(DWORD* TheCarPart)
 {
-    int UpgradeLevel = (*((BYTE*)TheCarPart + 5) >> 5);
-    int CarSlotID = *((BYTE*)TheCarPart + 4);
+    int UpgradeLevel = (((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel >> 5);
+    int CarSlotID = ((CarPart*)TheCarPart)->PartID;
     bool Neon = 0;
 
     switch (CarSlotID)
@@ -940,304 +841,113 @@ bool PartSelectionScreen_CanNeonThisPart(DWORD* TheCarPart)
     return Neon;
 }
 
-void __fastcall PartSelectionScreen_RefreshHeader(DWORD* PartSelectionScreen, void* EDX_Unused)
+void __fastcall PartSelectionScreen_RefreshHeader(PartSelectionScreen* screen, void* EDX_Unused)
 {
-    PartSelectionScreen_RefreshHeader_Game(PartSelectionScreen);
+    PartSelectionScreen_RefreshHeader_Game(screen);
 
     // Read Part Options for the car
     //DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
     //int CarTypeID = (*(int(__thiscall**)(int))(*(DWORD*)FECarConfig + 4))(FECarConfig);
 
-    //FEngSetLanguageHash((const char*)PartSelectionScreen[1], CT_bStringHash("HEADER_TEXT"), CarConfigs[CarTypeID].Category.BodyShop);
+    //FEngSetLanguageHash(screen->PackageName, CT_bStringHash("HEADER_TEXT"), CarConfigs[CarTypeID].Category.BodyShop);
 
-    RefreshDetailsPane((char const*)PartSelectionScreen[1], PartSelectionScreen + 45, PartSelectionScreen + 44, (DWORD*)PartSelectionScreen[47]);
+    RefreshDetailsPane(screen->PackageName, &screen->Parts);
 }
 
-void __fastcall PartSelectionScreen_StartBrowsingParts(DWORD* PartSelectionScreen, void* EDX_Unused)
+void __fastcall PartSelectionScreen_StartBrowsingParts(PartSelectionScreen* screen, void* EDX_Unused)
 {
-    PartSelectionScreen_StartBrowsingParts_Game(PartSelectionScreen);
+    PartSelectionScreen_StartBrowsingParts_Game(screen);
 
-    SetDetailsPaneVisibility((char const*)PartSelectionScreen[1], 1);
+    SetDetailsPaneVisibility(screen->PackageName, 1);
 
-    PartSelectionScreen_DoSpecialScroll(PartSelectionScreen, EDX_Unused, (DWORD*)PartSelectionScreen[22], 1);
+    PartSelectionScreen_DoSpecialScroll(screen, EDX_Unused, screen->Categories.CurrentNode, 1);
 }
 
-void __fastcall PartSelectionScreen_StopBrowsingParts(DWORD* PartSelectionScreen, void* EDX_Unused, bool ass)
+void __fastcall PartSelectionScreen_StopBrowsingParts(PartSelectionScreen* screen, void* EDX_Unused, bool ass)
 {
-    PartSelectionScreen_StopBrowsingParts_Game(PartSelectionScreen, ass);
+    PartSelectionScreen_StopBrowsingParts_Game(screen, ass);
 
-    SetDetailsPaneVisibility((char const*)PartSelectionScreen[1], 0);
+    SetDetailsPaneVisibility(screen->PackageName, 0);
 
-    PartSelectionScreen_DoSpecialScroll(PartSelectionScreen, EDX_Unused, (DWORD*)PartSelectionScreen[22], 0);
+    PartSelectionScreen_DoSpecialScroll(screen, EDX_Unused, screen->Categories.CurrentNode, 0);
 
-    if (dword_838990 == 0) PartSelectionScreen_RefreshBodyShopLinks(PartSelectionScreen, EDX_Unused);
+    if (dword_838990 == 0) PartSelectionScreen_RefreshBodyShopLinks(screen, EDX_Unused);
 }
 
-void __fastcall PartSelectionScreen_SetupCarbonParts(DWORD* PartSelectionScreen, void* EDX_Unused, unsigned int slot)
+// Adds a carbon conversion category (doors, trunk, kit) showing either the convert or the revert option
+void PartSelectionScreen_AddCarbonConversion(PartSelectionScreen* screen, unsigned int CarSlotID, int Unlockable,
+    unsigned int ConvertIcon, unsigned int ConvertName, unsigned int RevertIcon, unsigned int RevertName)
 {
-    int PartUnlockFilter; // eax MAPDST
-    bool locked; // bl MAPDST
-    unsigned int icon; // ecx MAPDST
-    DWORD* NewNode; // eax MAPDST
-    DWORD* v12; // eax MAPDST
-    DWORD* Node; // eax
-    DWORD* v16; // eax
+    bool locked = UnlockSystem_IsUnlockableUnlocked(CarCustomizeManager_GetPartUnlockFilter(), Unlockable, 3, *(DWORD*)0x8389B0) == 0;
+    bool IsNone = *(DWORD*)RideInfo_GetPart((RideInfo*)gTheRideInfo, CarSlotID) == CT_bStringHash("CARBON FIBRE NONE");
 
+    CategoryNode* node = CategoryNode_New(CarSlotID, IsNone ? ConvertName : RevertName, locked);
+    ThumbnailScroller_AddNodeWithIcon(&screen->Categories, node, IsNone ? ConvertIcon : RevertIcon);
+}
+
+void __fastcall PartSelectionScreen_SetupCarbonParts(PartSelectionScreen* screen, void* EDX_Unused, unsigned int slot)
+{
     // Read Part Options for the car
     DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
     int CarTypeID = (*(int(__thiscall**)(int))(*(DWORD*)FECarConfig + 4))(FECarConfig);
 
-    PartSelectionScreen_ResetCategories(&PartSelectionScreen[19]);
-    PartSelectionScreen[113] = 0;
+    PartSelectionScreen_ResetCategories(&screen->Categories);
+    screen->NumCategories = 0;
     PartSelectionScreen_AddCategoryChecked(
-        PartSelectionScreen, 
+        screen, 
         CARSLOTID_HOOD, 
         CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberHood,
         CarConfigs[CarTypeID].Names.BodyShopCarbonFiberHood,
         1);// VISUAL_PART_CARBON_FIBRE_HOODS
 
     PartSelectionScreen_AddCategoryChecked(
-        PartSelectionScreen, 
+        screen, 
         CARSLOTID_SPOILER,
         CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberSpoiler,
         CarConfigs[CarTypeID].Names.BodyShopCarbonFiberSpoiler,
         1);// VISUAL_PART_CARBON_FIBRE_SPOILERS
 
     PartSelectionScreen_AddCategoryChecked(
-        PartSelectionScreen, 
+        screen, 
         CARSLOTID_ROOF,
         CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberRoofScoop,
         CarConfigs[CarTypeID].Names.BodyShopCarbonFiberRoofScoop,
         1);// VISUAL_PART_CARBON_FIBRE_ROOF_SCOOP
 
     PartSelectionScreen_AddCategoryChecked(
-        PartSelectionScreen, 
+        screen, 
         CARSLOTID_WING_MIRROR,
         CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberMirrors,
         CarConfigs[CarTypeID].Names.BodyShopCarbonFiberMirrors,
         1);// VISUAL_PART_CARBON_FIBRE_MIRRORS
 
-CFDoor:
     if (CFDoorsFix)
     {
-        PartUnlockFilter = CarCustomizeManager_GetPartUnlockFilter();
-        locked = UnlockSystem_IsUnlockableUnlocked(PartUnlockFilter, 85, 3, *(DWORD*)0x8389B0) == 0;
-        if (*(DWORD*)RideInfo_GetPart((DWORD*)gTheRideInfo, CARSLOTID_DOOR_CARBON) == CT_bStringHash("CARBON FIBRE NONE"))
-        {
-            NewNode = (DWORD*)j__malloc(0x40u);
-            if (NewNode)
-            {
-                NewNode[3] = CARSLOTID_DOOR_CARBON;
-                NewNode[4] = 0;
-                NewNode[5] = 0;
-                NewNode[6] = 0;
-                *((BYTE*)NewNode + 32) = 0;
-                *((BYTE*)NewNode + 33) = 1;
-                *NewNode = _CategoryNode_vtbl;
-                NewNode[11] = CarConfigs[CarTypeID].Names.BodyShopCarbonFiberDoor; // VISUAL_PART_CARBON_FIBRE_DOOR
-                NewNode[12] = 0;
-                *((BYTE*)NewNode + 52) = 1;
-                NewNode[14] = (DWORD)(NewNode + 14);
-                NewNode[15] = (DWORD)(NewNode + 14);
-                *((BYTE*)NewNode + 34) = locked;
-                *((BYTE*)NewNode + 35) = 1;
-            }
-            else
-            {
-                NewNode = 0;
-            }
-            v12 = ThumbnailScroller_AddNode(PartSelectionScreen + 19, NewNode, 1, -1);
-            if (!v12)
-                goto CFTrunk;
-            icon = CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberDoor; // VISUAL_PART_CARBON_FIBRE_DOOR
-        }
-        else
-        {
-            NewNode = (DWORD*)j__malloc(0x40u);
-            if (NewNode)
-            {
-                NewNode[3] = CARSLOTID_DOOR_CARBON;
-                NewNode[4] = 0;
-                NewNode[5] = 0;
-                NewNode[6] = 0;
-                *((BYTE*)NewNode + 32) = 0;
-                *((BYTE*)NewNode + 33) = 1;
-                *NewNode = _CategoryNode_vtbl;
-                NewNode[11] = CarConfigs[CarTypeID].Names.BodyShopCarbonFiberRevertDoor; // VISUAL_PART_REVERT_CARBON_FIBRE_DOOR
-                NewNode[12] = 0;
-                *((BYTE*)NewNode + 52) = 1;
-                NewNode[14] = (DWORD)(NewNode + 14);
-                NewNode[15] = (DWORD)(NewNode + 14);
-                *((BYTE*)NewNode + 34) = locked;
-                *((BYTE*)NewNode + 35) = 1;
-            }
-            else
-            {
-                NewNode = 0;
-            }
-            v12 = ThumbnailScroller_AddNode(PartSelectionScreen + 19, NewNode, 1, -1);
-            if (!v12)
-                goto CFTrunk;
-            icon = CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberRevertDoor; // VISUAL_PART_DE_CARBON_FIBRE_DOOR
-        }
-        if (v12[9] != icon)
-        {
-            v12[9] = icon;
-            v12[7] |= 0x400000u;
-        }
+        PartSelectionScreen_AddCarbonConversion(screen, CARSLOTID_DOOR_CARBON, 85,
+            CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberDoor, CarConfigs[CarTypeID].Names.BodyShopCarbonFiberDoor, // VISUAL_PART_CARBON_FIBRE_DOORS
+            CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberRevertDoor, CarConfigs[CarTypeID].Names.BodyShopCarbonFiberRevertDoor); // VISUAL_PART_REVERT_CARBON_FIBRE_DOORS
+        ++screen->NumCategories;
     }
-    
-CFTrunk:
-    if (CFDoorsFix) ++PartSelectionScreen[113];
-    PartUnlockFilter = CarCustomizeManager_GetPartUnlockFilter();
-    locked = UnlockSystem_IsUnlockableUnlocked(PartUnlockFilter, 86, 3, *(DWORD*)0x8389B0) == 0;
-    if (*(DWORD*)RideInfo_GetPart((DWORD*)gTheRideInfo, CARSLOTID_TRUNK_CARBON) == CT_bStringHash("CARBON FIBRE NONE"))
-    {
-        NewNode = (DWORD*)j__malloc(0x40u);
-        if (NewNode)
-        {
-            NewNode[3] = CARSLOTID_TRUNK_CARBON;
-            NewNode[4] = 0;
-            NewNode[5] = 0;
-            NewNode[6] = 0;
-            *((BYTE*)NewNode + 32) = 0;
-            *((BYTE*)NewNode + 33) = 1;
-            *NewNode = _CategoryNode_vtbl;
-            NewNode[11] = CarConfigs[CarTypeID].Names.BodyShopCarbonFiberTrunk; // VISUAL_PART_CARBON_FIBRE_TRUNK
-            NewNode[12] = 0;
-            *((BYTE*)NewNode + 52) = 1;
-            NewNode[14] = (DWORD)(NewNode + 14);
-            NewNode[15] = (DWORD)(NewNode + 14);
-            *((BYTE*)NewNode + 34) = locked;
-            *((BYTE*)NewNode + 35) = 1;
-        }
-        else
-        {
-            NewNode = 0;
-        }
-        v12 = ThumbnailScroller_AddNode(PartSelectionScreen + 19, NewNode, 1, -1);
-        if (!v12)
-            goto CFWidebody;
-        icon = CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberTrunk; // VISUAL_PART_CARBON_FIBRE_TRUNK
-    }
-    else
-    {
-        NewNode = (DWORD*)j__malloc(0x40u);
-        if (NewNode)
-        {
-            NewNode[3] = CARSLOTID_TRUNK_CARBON;
-            NewNode[4] = 0;
-            NewNode[5] = 0;
-            NewNode[6] = 0;
-            *((BYTE*)NewNode + 32) = 0;
-            *((BYTE*)NewNode + 33) = 1;
-            *NewNode = _CategoryNode_vtbl;
-            NewNode[11] = CarConfigs[CarTypeID].Names.BodyShopCarbonFiberRevertTrunk; // VISUAL_PART_REVERT_CARBON_FIBRE_TRUNK
-            NewNode[12] = 0;
-            *((BYTE*)NewNode + 52) = 1;
-            NewNode[14] = (DWORD)(NewNode + 14);
-            NewNode[15] = (DWORD)(NewNode + 14);
-            *((BYTE*)NewNode + 34) = locked;
-            *((BYTE*)NewNode + 35) = 1;
-        }
-        else
-        {
-            NewNode = 0;
-        }
-        v12 = ThumbnailScroller_AddNode(PartSelectionScreen + 19, NewNode, 1, -1);
-        if (!v12)
-            goto CFWidebody;
-        icon = CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberRevertTrunk; // VISUAL_PART_DE_CARBON_FIBRE_TRUNK
-    }
-    if (v12[9] != icon)
-    {
-        v12[9] = icon;
-        v12[7] |= 0x400000u;
-    }
-CFWidebody:
-    ++PartSelectionScreen[113];
-    PartUnlockFilter = CarCustomizeManager_GetPartUnlockFilter();
-    locked = UnlockSystem_IsUnlockableUnlocked(PartUnlockFilter, 85, 3, *(DWORD*)0x8389B0) == 0;
-    if (*(DWORD*)RideInfo_GetPart((DWORD*)gTheRideInfo, CARSLOTID_KIT_CARBON) == CT_bStringHash("CARBON FIBRE NONE"))
-    {
-        NewNode = (DWORD*)j__malloc(0x40u);
-        if (NewNode)
-        {
-            NewNode[3] = CARSLOTID_KIT_CARBON;
-            NewNode[4] = 0;
-            NewNode[5] = 0;
-            NewNode[6] = 0;
-            *((BYTE*)NewNode + 32) = 0;
-            *((BYTE*)NewNode + 33) = 1;
-            *NewNode = _CategoryNode_vtbl;
-            NewNode[11] = CarConfigs[CarTypeID].Names.BodyShopCarbonFiberWidebody; // VISUAL_PART_CARBON_FIBRE_KITS
-            NewNode[12] = 0;
-            *((BYTE*)NewNode + 52) = 1;
-            NewNode[14] = (DWORD)(NewNode + 14);
-            NewNode[15] = (DWORD)(NewNode + 14);
-            *((BYTE*)NewNode + 34) = locked;
-            *((BYTE*)NewNode + 35) = 1;
-        }
-        else
-        {
-            NewNode = 0;
-        }
-        v12 = ThumbnailScroller_AddNode(PartSelectionScreen + 19, NewNode, 1, -1);
-        if (!v12)
-            goto FinishMenu;
-        icon = CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberWidebody; // VISUAL_PART_CARBON_FIBRE_KIT
-    }
-    else
-    {
-        NewNode = (DWORD*)j__malloc(0x40u);
-        if (NewNode)
-        {
-            NewNode[3] = CARSLOTID_KIT_CARBON;
-            NewNode[4] = 0;
-            NewNode[5] = 0;
-            NewNode[6] = 0;
-            *((BYTE*)NewNode + 32) = 0;
-            *((BYTE*)NewNode + 33) = 1;
-            *NewNode = _CategoryNode_vtbl;
-            NewNode[11] = CarConfigs[CarTypeID].Names.BodyShopCarbonFiberRevertWidebody; // VISUAL_PART_REVERT_CARBON_FIBRE_KITS
-            NewNode[12] = 0;
-            *((BYTE*)NewNode + 52) = 1;
-            NewNode[14] = (DWORD)(NewNode + 14);
-            NewNode[15] = (DWORD)(NewNode + 14);
-            *((BYTE*)NewNode + 34) = locked;
-            *((BYTE*)NewNode + 35) = 1;
-        }
-        else
-        {
-            NewNode = 0;
-        }
-        v12 = ThumbnailScroller_AddNode(PartSelectionScreen + 19, NewNode, 1, -1);
-        if (!v12)
-            goto FinishMenu;
-        icon = CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberRevertWidebody; // VISUAL_PART_DE_CARBON_FIBRE_KIT
-    }
-    if (v12[9] != icon)
-    {
-        v12[9] = icon;
-        v12[7] |= 0x400000u;
-    }
-FinishMenu:
-    ++PartSelectionScreen[113];
-    Node = (DWORD*)ThumbnailScroller_FindNode((PartSelectionScreen + 19), slot);
-    if (!Node)
-    {
-        v16 = (DWORD*)PartSelectionScreen[20];
-        if (v16)
-            Node = v16 - 1;
-        else
-            Node = 0;
-    }
-    ThumbnailScroller_SnapToNode((PartSelectionScreen + 19), Node);
-    bList_TraversebList(PartSelectionScreen + 20, 0);
-    *((BYTE*)PartSelectionScreen + 123) = 1;
-    ThumbnailScroller_SetVisibility((PartSelectionScreen + 19), 1);
-    *((BYTE*)PartSelectionScreen + 465) = 1;
-    PartSelectionScreen_RefreshHeader(PartSelectionScreen, EDX_Unused);
+
+    PartSelectionScreen_AddCarbonConversion(screen, CARSLOTID_TRUNK_CARBON, 86,
+        CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberTrunk, CarConfigs[CarTypeID].Names.BodyShopCarbonFiberTrunk, // VISUAL_PART_CARBON_FIBRE_TRUNK
+        CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberRevertTrunk, CarConfigs[CarTypeID].Names.BodyShopCarbonFiberRevertTrunk); // VISUAL_PART_REVERT_CARBON_FIBRE_TRUNK
+    ++screen->NumCategories;
+
+    PartSelectionScreen_AddCarbonConversion(screen, CARSLOTID_KIT_CARBON, 85,
+        CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberWidebody, CarConfigs[CarTypeID].Names.BodyShopCarbonFiberWidebody, // VISUAL_PART_CARBON_FIBRE_KITS
+        CarConfigs[CarTypeID].Icons.BodyShopCarbonFiberRevertWidebody, CarConfigs[CarTypeID].Names.BodyShopCarbonFiberRevertWidebody); // VISUAL_PART_REVERT_CARBON_FIBRE_KITS
+    ++screen->NumCategories;
+
+    ThumbnailNode* Node = ThumbnailScroller_FindNode(&screen->Categories, slot);
+    if (!Node) Node = screen->Categories.GetHead();
+
+    ThumbnailScroller_SnapToNode(&screen->Categories, Node);
+    screen->Categories.NodeList.TraversebList(nullptr);
+    screen->Categories.field_2F = 1;
+    ThumbnailScroller_SetVisibility(&screen->Categories, 1);
+    screen->field_1D1 = 1;
+    PartSelectionScreen_RefreshHeader(screen, EDX_Unused);
 }
 
 #define byte_8381E1 *(BYTE*)0x8381E1
@@ -1249,22 +959,22 @@ FinishMenu:
 #define dword_838990 *(DWORD*)0x838990
 #define dword_8389A0 *(DWORD*)0x8389A0
 
-bool __fastcall PartSelectionScreen_HandleCarbonDoors(DWORD* PartSelectionScreen, void* EDX_Unused, DWORD message)
+bool __fastcall PartSelectionScreen_HandleCarbonDoors(PartSelectionScreen* screen, void* EDX_Unused, DWORD message)
 {
-    if (!*((BYTE*)PartSelectionScreen + 0x1D5)) return false;          // not in the carbon fibre menu
+    if (!screen->InCarbonFibreMenu) return false;
 
-    DWORD* CategoryNode = (DWORD*)PartSelectionScreen[22];             // +0x58
-    if (!CategoryNode || CategoryNode[3] != CARSLOTID_DOOR_CARBON) return false;
+    ThumbnailNode* category = screen->Categories.CurrentNode;
+    if (!category || category->Item != CARSLOTID_DOOR_CARBON) return false;
 
-    const char* Pkg = (const char*)PartSelectionScreen[1];
+    const char* Pkg = screen->PackageName;
 
     // PAD_ACCEPT / mouse accept
     if (message == 0x406415E3 || message == 0x0C407210)
     {
-        if ((DWORD*)PartSelectionScreen[20] == PartSelectionScreen + 20) return false;
-        if (*((BYTE*)CategoryNode + 0x22)) return false;
+        if (screen->Categories.NodeList.IsEmpty()) return false;
+        if (category->Locked) return false;
 
-        DWORD* DoorCarbonPart = RideInfo_GetPart((DWORD*)gTheRideInfo, CARSLOTID_DOOR_CARBON);
+        DWORD* DoorCarbonPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, CARSLOTID_DOOR_CARBON);
         DWORD DialogText;
         if (*DoorCarbonPart == CT_bStringHash("CARBON FIBRE NONE"))
         {
@@ -1284,10 +994,10 @@ bool __fastcall PartSelectionScreen_HandleCarbonDoors(DWORD* PartSelectionScreen
             0xB4623F67,  // cancel
             1, DialogText);
         dword_838970 = 0xB4623F67;
-        *((BYTE*)PartSelectionScreen + 123) = 0;
-        ThumbnailScroller_SetVisibility(PartSelectionScreen + 19, 0);
+        screen->Categories.field_2F = 0;
+        ThumbnailScroller_SetVisibility(&screen->Categories, 0);
         FEngSetScript_Pkg(Pkg, 0x47FF4E7C, "DIM", 1);
-        MakeFrontendSound(8, PartSelectionScreen[12]);
+        MakeFrontendSound(8, screen->SoundOwner);
         return true;
     }
 
@@ -1306,7 +1016,7 @@ bool __fastcall PartSelectionScreen_HandleCarbonDoors(DWORD* PartSelectionScreen
         for (DWORD* p = CarPartDatabase_NewGetFirstCarPart((DWORD*)_CarPartDB, CarTypeID, CARSLOTID_DOOR_CARBON, 0, -1);
             p; p = CarPartDatabase_NewGetNextCarPart((DWORD*)_CarPartDB, p, CarTypeID, CARSLOTID_DOOR_CARBON, 0, -1))
         {
-            if (*((signed char*)p + 4) == PartID
+            if (((CarPart*)p)->PartID == PartID
                 && CarCustomizeManager_IsPartAvailable((DWORD*)gCarCustomizeManager, CARSLOTID_DOOR_CARBON, p))
             {
                 if (!FirstPart) FirstPart = p;
@@ -1315,7 +1025,7 @@ bool __fastcall PartSelectionScreen_HandleCarbonDoors(DWORD* PartSelectionScreen
         }
         if (!FirstPart) return false;  // no door carbon parts for this car: let the game handle it
 
-        bool IsNone = *RideInfo_GetPart((DWORD*)gTheRideInfo, CARSLOTID_DOOR_CARBON) == CT_bStringHash("CARBON FIBRE NONE");
+        bool IsNone = *RideInfo_GetPart((RideInfo*)gTheRideInfo, CARSLOTID_DOOR_CARBON) == CT_bStringHash("CARBON FIBRE NONE");
         DWORD* NewPart = FirstPart;
         if (IsNone ? (*NewPart == CT_bStringHash("CARBON FIBRE NONE")) : (*NewPart != CT_bStringHash("CARBON FIBRE NONE")))
             NewPart = LastPart;
@@ -1325,10 +1035,10 @@ bool __fastcall PartSelectionScreen_HandleCarbonDoors(DWORD* PartSelectionScreen
             PlayerCareerState_BuyCarPart((DWORD*)ThePlayerCareer, CARSLOTID_DOOR_CARBON, NewPart);
 
         CarCustomizeManager_InstallPart((DWORD*)gCarCustomizeManager, CARSLOTID_DOOR_CARBON, NewPart);
-        PartSelectionScreen_SetupCarbonParts(PartSelectionScreen, EDX_Unused, CARSLOTID_DOOR_CARBON);
+        PartSelectionScreen_SetupCarbonParts(screen, EDX_Unused, CARSLOTID_DOOR_CARBON);
         CarCustomizeManager_PlaySound((DWORD*)gCarCustomizeManager, NewPart);
-        *((BYTE*)PartSelectionScreen + 123) = 1;
-        ThumbnailScroller_SetVisibility(PartSelectionScreen + 19, 1);
+        screen->Categories.field_2F = 1;
+        ThumbnailScroller_SetVisibility(&screen->Categories, 1);
         FEngSetScript_Pkg(Pkg, 0x47FF4E7C, "MENUFADE", 1);
         return true;
     }
@@ -1336,13 +1046,12 @@ bool __fastcall PartSelectionScreen_HandleCarbonDoors(DWORD* PartSelectionScreen
     return false;
 }
 
-void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScreen, void* EDX_Unused, DWORD message, DWORD* fe_obj, DWORD param1, DWORD param2)
+void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* screen, void* EDX_Unused, DWORD message, DWORD* fe_obj, DWORD param1, DWORD param2)
 {
-    DWORD* v5 = nullptr;
-    DWORD* CategoryNode = (DWORD*)PartSelectionScreen[22];
-    int CarSlotID = CategoryNode[3];
+    ThumbnailNode* category = screen->Categories.CurrentNode;
+    int CarSlotID = category ? (int)category->Item : -1;
 
-    if (PartSelectionScreen_HandleCarbonDoors(PartSelectionScreen, EDX_Unused, message))
+    if (PartSelectionScreen_HandleCarbonDoors(screen, EDX_Unused, message))
         return;
 
     if ((message == 0xC407210 || message == 0x406415E3) && 
@@ -1350,7 +1059,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScre
     {
         if (SeparateRims)
         {
-            DialogInterface_ShowThreeButtons((char const*)PartSelectionScreen[1], "GenericDialog_ThreeButton.fng",
+            DialogInterface_ShowThreeButtons(screen->PackageName, "GenericDialog_ThreeButton.fng",
                 CT_bStringHash("CUSTOMIZE_FRONT_WHEEL"),
                 CT_bStringHash("CUSTOMIZE_REAR_WHEEL"),
                 CT_bStringHash("CUSTOMIZE_ALL_WHEELS"),
@@ -1369,21 +1078,21 @@ void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScre
     else if (message == CT_bStringHash("CUSTOMIZE_FRONT_WHEEL"))
     {
         RimsToCustomize = 1;
-        PartSelectionScreen_StartBrowsingWheels(PartSelectionScreen);
-        MakeFrontendSound(8, PartSelectionScreen[12]);
+        PartSelectionScreen_StartBrowsingWheels(screen);
+        MakeFrontendSound(8, screen->SoundOwner);
     }
     else if (message == CT_bStringHash("CUSTOMIZE_REAR_WHEEL"))
     {
         RimsToCustomize = -1;
-        PartSelectionScreen_StartBrowsingWheels(PartSelectionScreen);
-        MakeFrontendSound(8, PartSelectionScreen[12]);
+        PartSelectionScreen_StartBrowsingWheels(screen);
+        MakeFrontendSound(8, screen->SoundOwner);
     }
     else if (message == CT_bStringHash("CUSTOMIZE_ALL_WHEELS"))
     {
     CustomizeAllWheels:
         RimsToCustomize = 0;
-        PartSelectionScreen_StartBrowsingWheels(PartSelectionScreen);
-        MakeFrontendSound(8, PartSelectionScreen[12]);
+        PartSelectionScreen_StartBrowsingWheels(screen);
+        MakeFrontendSound(8, screen->SoundOwner);
     }
     else if (message == CT_bStringHash("PAD_BUTTON1"))
     {
@@ -1397,7 +1106,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScre
     else
     {
         Game:
-        PartSelectionScreen_NotificationMessage_Game(PartSelectionScreen, message, fe_obj, param1, param2);
+        PartSelectionScreen_NotificationMessage_Game(screen, message, fe_obj, param1, param2);
     }
     /*
     if ((message != 0x51123592) && (message != 0x406415E3) && (message != 0xC407210))
@@ -1507,7 +1216,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScre
             {
             case 96:
             { // TRUNK_CARBON
-                DWORD* TrunkCarbonPart = RideInfo_GetPart((DWORD*)gTheRideInfo, 96);
+                DWORD* TrunkCarbonPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, 96);
                 DWORD dialogText = (*((DWORD*)TrunkCarbonPart) == 0xC8D313AC) // CARBON FIBRE NONE
                     ? (*(int*)_FEDatabase == 1 && !CarCustomizeManager_IsPartPurchased((DWORD*)gCarCustomizeManager, 96, TrunkCarbonPart) ? 0x3175F2B0 : 0x2B950C36) // CONFIRM_PURCHASE_CONVERT_TRUNK_TO_CARBON // CONFIRM_CONVERT_TRUNK_TO_CARBON
                     : 0xA645A29E; // CONFIRM_REVERT_TRUNK_FROM_CARBON
@@ -1535,7 +1244,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScre
 
             case 95:
             { // DOOR_CARBON
-                DWORD* DoorCarbonPart = RideInfo_GetPart((DWORD*)gTheRideInfo, 95);
+                DWORD* DoorCarbonPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, 95);
                 DWORD dialogText = (*((DWORD*)DoorCarbonPart) == 0xC8D313AC) // CARBON FIBRE NONE
                     ? (*(int*)_FEDatabase == 1 && !CarCustomizeManager_IsPartPurchased((DWORD*)gCarCustomizeManager, 95, DoorCarbonPart) ? 0x3175F2B0 : 0x2B950C36) // CONFIRM_PURCHASE_CONVERT_TRUNK_TO_CARBON // CONFIRM_CONVERT_TRUNK_TO_CARBON
                     : 0xA645A29E; // CONFIRM_REVERT_TRUNK_FROM_CARBON
@@ -1563,12 +1272,12 @@ void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScre
 
             case 93:
             { // KIT_CARBON
-                DWORD* WideBodyPart = RideInfo_GetPart((DWORD*)gTheRideInfo, 6); // WIDE_BODY
+                DWORD* WideBodyPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, 6); // WIDE_BODY
                 bool HasWideBody = WideBodyPart && ((*((BYTE*)WideBodyPart + 5) >> 5) != 0);
                 bool AreVinylsCompatibleWithCF = true;
 
                 for (int i = 0; i < 4; ++i) {
-                    DWORD* InstalledVinyl = RideInfo_GetPart((DWORD*)gTheRideInfo, i + 64); // VINYL_LAYER0-3
+                    DWORD* InstalledVinyl = RideInfo_GetPart((RideInfo*)gTheRideInfo, i + 64); // VINYL_LAYER0-3
                     if (InstalledVinyl) {
                         BYTE VinylGroupIndex = *((BYTE*)InstalledVinyl + 5) & 0x1F;
                         if (HasWideBody) {
@@ -1592,7 +1301,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScre
                     }
                 }
 
-                DWORD* KitCarbonPart = RideInfo_GetPart((DWORD*)gTheRideInfo, 93); // KIT_CARBON
+                DWORD* KitCarbonPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, 93); // KIT_CARBON
                 DWORD dialogText = (*((DWORD*)KitCarbonPart) == 0xC8D313AC) // CARBON FIBRE NONE
                     ? (AreVinylsCompatibleWithCF
                         ? (*(int*)_FEDatabase == 1 && !CarCustomizeManager_IsPartPurchased((DWORD*)gCarCustomizeManager, 93, KitCarbonPart) ? 0xB7C84DA4 : 0x9E274DAA) // CONFIRM_PURCHASE_CONVERT_KIT_TO_CARBON / CONFIRM_CONVERT_KIT_TO_CARBON
@@ -1620,12 +1329,12 @@ void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScre
             }
 
             case 6: { // WIDE_BODY
-                DWORD* KitCarbonPart = RideInfo_GetPart((DWORD*)gTheRideInfo, 93); // KIT_CARBON
+                DWORD* KitCarbonPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, 93); // KIT_CARBON
                 bool hasKitCarbon = KitCarbonPart && ((*((BYTE*)KitCarbonPart + 5) >> 5) != 0);
 
                 bool HasIncompatibleVinyls = false;
                 for (int i = 0; i < 4; ++i) {
-                    DWORD* InstalledVinyl = RideInfo_GetPart((DWORD*)gTheRideInfo, i + 64); // VINYL_LAYER0-3
+                    DWORD* InstalledVinyl = RideInfo_GetPart((RideInfo*)gTheRideInfo, i + 64); // VINYL_LAYER0-3
                     if (InstalledVinyl && (*((BYTE*)InstalledVinyl + 5) & 0x1F) != 20) // VINYL_GROUP_HOOD
                         HasIncompatibleVinyls = true;
                 }
@@ -1654,7 +1363,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScre
 
                 for (int i = 0; i < 4; ++i)
                 {
-                    DWORD* InstalledVinyl = RideInfo_GetPart((DWORD*)gTheRideInfo, i + 64); // VINYL_LAYER0-3
+                    DWORD* InstalledVinyl = RideInfo_GetPart((RideInfo*)gTheRideInfo, i + 64); // VINYL_LAYER0-3
                     if (InstalledVinyl && ((*((BYTE*)InstalledVinyl + 5) & 0x1F) == 0x14))
                     {
                         HasNoHoodVinyls = false;
@@ -1665,7 +1374,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScre
                 bool HasDecals = false;
                 for (int j = 0; j < 8; ++j)
                 {
-                    DWORD* InstalledDecal = RideInfo_GetPart((DWORD*)gTheRideInfo, j + 97); // DECAL_HOOD_TEX0-7
+                    DWORD* InstalledDecal = RideInfo_GetPart((RideInfo*)gTheRideInfo, j + 97); // DECAL_HOOD_TEX0-7
                     if (InstalledDecal)
                     {
                         HasDecals = true;
@@ -1824,13 +1533,13 @@ void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScre
             {
                 CarCustomizeManager_ResetPreviewToPaintSetup((DWORD*)gCarCustomizeManager);
                 FEngSetLastButton((const char*)PartSelectionScreen[1], -1);
-                DWORD* manager = CustomizationScreenManager_Instance();
+                CustomizationScreenManager* manager = CustomizationScreenManager_Instance();
                 CustomizationScreenManager_ChangeToPrevScreen(manager);
             }
         }
         else
         {
-            DWORD* manager = CustomizationScreenManager_Instance();
+            CustomizationScreenManager* manager = CustomizationScreenManager_Instance();
             CustomizationScreenManager_ChangeToNextScreen(manager);
         }
 
@@ -1927,7 +1636,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScre
                         *APartNode = (DWORD)&l_head;
                     }
                 }
-                if (*(DWORD*)RideInfo_GetPart((DWORD*)gTheRideInfo, slot) == 0xC8D313AC) // CARBON FIBRE NONE
+                if (*(DWORD*)RideInfo_GetPart((RideInfo*)gTheRideInfo, slot) == 0xC8D313AC) // CARBON FIBRE NONE
                 {
                     TheCarPart = (DWORD*)l_head[2];
                     if (*(DWORD*)TheCarPart == 0xC8D313AC) // CARBON FIBRE NONE
@@ -1974,12 +1683,12 @@ void __fastcall PartSelectionScreen_NotificationMessage(DWORD* PartSelectionScre
                 {
                     *(DWORD**)0x839BB8 = TheCarPart;
                     dword_8389A0 = 1;
-                    DWORD* manager = CustomizationScreenManager_Instance();
+                    CustomizationScreenManager* manager = CustomizationScreenManager_Instance();
                     CustomizationScreenManager_ChangeToNextScreen(manager);
                 }
                 else
                 {
-                    DWORD* manager = CustomizationScreenManager_Instance();
+                    CustomizationScreenManager* manager = CustomizationScreenManager_Instance();
                     CustomizationScreenManager_ChangeToPrevScreen(manager);
                 }
                 break;

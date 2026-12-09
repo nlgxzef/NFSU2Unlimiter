@@ -13,7 +13,7 @@
 #define _PerformancePackageList 0x8383F8
 #define _NumPerfPackages 0x8383FC
 
-DWORD __fastcall ChoosePerformancePackages_GetIconForPackageType(DWORD* ChoosePerformancePackages, void* EDX_Unused, int type)
+DWORD __fastcall ChoosePerformancePackages_GetIconForPackageType(ChoosePerformancePackages* screen, void* EDX_Unused, int type)
 {
     DWORD result = 0; // eax
 
@@ -59,7 +59,7 @@ DWORD __fastcall ChoosePerformancePackages_GetIconForPackageType(DWORD* ChoosePe
     return result;
 }
 
-DWORD __fastcall ChoosePerformancePackages_GetLangHashForPackageType(DWORD* ChoosePerformancePackages, void* EDX_Unused, int type)
+DWORD __fastcall ChoosePerformancePackages_GetLangHashForPackageType(ChoosePerformancePackages* screen, void* EDX_Unused, int type)
 {
     DWORD result = 0; // eax
 
@@ -105,7 +105,7 @@ DWORD __fastcall ChoosePerformancePackages_GetLangHashForPackageType(DWORD* Choo
     return result;
 }
 
-DWORD __fastcall ChoosePerformancePackages_GetIconForPackageLevel(DWORD* ChoosePerformancePackages, void* EDX_Unused, int type, int level)
+DWORD __fastcall ChoosePerformancePackages_GetIconForPackageLevel(ChoosePerformancePackages* screen, void* EDX_Unused, int type, int level)
 {
     DWORD result = 0; // eax
 
@@ -265,7 +265,7 @@ DWORD __fastcall ChoosePerformancePackages_GetIconForPackageLevel(DWORD* ChooseP
     return result;
 }
 
-DWORD __fastcall ChoosePerformancePackages_GetLangHashForPackageLevel(DWORD* ChoosePerformancePackages, void* EDX_Unused, int type, int level)
+DWORD __fastcall ChoosePerformancePackages_GetLangHashForPackageLevel(ChoosePerformancePackages* screen, void* EDX_Unused, int type, int level)
 {
     DWORD result = 0; // eax
 
@@ -431,106 +431,46 @@ int GetEndPerfPackageEnum()
     return 4;
 }
 
-void __fastcall ChoosePerformancePackages_AddIndividualPartsOption(DWORD* ChoosePerformancePackages, void* EDX_Unused, DWORD icon, DWORD text)
+void __fastcall ChoosePerformancePackages_AddIndividualPartsOption(ChoosePerformancePackages* screen, void* EDX_Unused, DWORD icon, DWORD text)
 {
-    DWORD *PPCP = (DWORD*)j__malloc(0x4Cu);
+    PPCustomizePackage* option = (PPCustomizePackage*)j__malloc(sizeof(PPCustomizePackage));
 
-    if (PPCP)
+    if (option)
     {
-        PPCP[3] = icon;
-        PPCP[4] = 0;
-        PPCP[5] = 0;
-        PPCP[6] = 0;
-        *((BYTE*)PPCP + 32) = 0;
-        *((BYTE*)PPCP + 33) = 1;
-        *((BYTE*)PPCP + 34) = 0;
-        *((BYTE*)PPCP + 35) = 0;
-        PPCP[11] = text;
-        PPCP[12] = 0;
-        PPCP[13] = 1065353216;
-        PPCP[14] = 1065353216;
-        PPCP[15] = 1065353216;
-        PPCP[16] = 1065353216;
-        *((BYTE*)PPCP + 68) = 1;
-        PPCP[18] = 0;
-        *PPCP = (DWORD)_PPCustomizePackage_vtbl;
-        *((BYTE*)PPCP + 69) = 1;
+        IconOption_Init(option, _PPCustomizePackage_vtbl, icon, text, 0, false, true);
+        option->OptionKind = 0;
     }
-    else
-    {
-        PPCP = 0;
-    }
-    (*(void(__thiscall**)(DWORD*, DWORD*))(*ChoosePerformancePackages + 24))(ChoosePerformancePackages, PPCP);
+    IconScrollerMenu_AddOption(screen, option);
 }
 
-void __fastcall ChoosePerformancePackages_AddPackageOption(DWORD* ChoosePerformancePackages, void* EDX_Unused, DWORD icon, DWORD text, DWORD *package, int upgrade_level)
+void __fastcall ChoosePerformancePackages_AddPackageOption(ChoosePerformancePackages* screen, void* EDX_Unused, DWORD icon, DWORD text, PerformancePackage* package, int upgrade_level)
 {
-    DWORD* PPCP = (DWORD*)j__malloc(0x4Cu);
+    PPPackage* option = (PPPackage*)j__malloc(sizeof(PPPackage)); // 0x50
 
-    if (PPCP)
+    if (option)
     {
-        PPCP[3] = icon;
-        PPCP[4] = 0;
-        PPCP[5] = 0;
-        PPCP[6] = 0;
-        *((BYTE*)PPCP + 32) = 0;
-        *((BYTE*)PPCP + 33) = 1;
-        *((BYTE*)PPCP + 34) = 0;
-        *((BYTE*)PPCP + 35) = 0;
-        PPCP[11] = text;
-        PPCP[12] = 0;
-        PPCP[13] = 1065353216;
-        PPCP[14] = 1065353216;
-        PPCP[15] = 1065353216;
-        PPCP[16] = 1065353216;
-        *((BYTE*)PPCP + 68) = 1;
-        PPCP[18] = 1;
-        *PPCP = (DWORD)_PPPackage_vtbl;
-        PPCP[19] = (DWORD)package;
-        *((BYTE*)PPCP + 69) = 1;
+        IconOption_Init(option, _PPPackage_vtbl, icon, text, 0, false, true);
+        option->OptionKind = 1;
+        option->ThePackage = package;
 
-        if (package) *((BYTE*)PPCP + 34) = UnlockSystem_IsPerfPackageUnlocked(CarCustomizeManager_GetPartUnlockFilter(), *package, upgrade_level, *(int*)0x8389B0) == 0;
+        if (package) option->Locked = UnlockSystem_IsPerfPackageUnlocked(CarCustomizeManager_GetPartUnlockFilter(), package->Type, upgrade_level, *(int*)0x8389B0) == 0;
     }
-    else
-    {
-        PPCP = 0;
-    }
-    (*(void(__thiscall**)(DWORD*, DWORD*))(*ChoosePerformancePackages + 24))(ChoosePerformancePackages, PPCP);
+    IconScrollerMenu_AddOption(screen, option);
 }
 
-void __fastcall ChoosePerformancePackages_AddReturnToStockOption(DWORD* ChoosePerformancePackages, void* EDX_Unused, DWORD icon, DWORD text)
+void __fastcall ChoosePerformancePackages_AddReturnToStockOption(ChoosePerformancePackages* screen, void* EDX_Unused, DWORD icon, DWORD text)
 {
-    DWORD* PPCP = (DWORD*)j__malloc(0x4Cu);
+    PPReturnToStock* option = (PPReturnToStock*)j__malloc(sizeof(PPReturnToStock));
 
-    if (PPCP)
+    if (option)
     {
-        PPCP[3] = icon;
-        PPCP[4] = 0;
-        PPCP[5] = 0;
-        PPCP[6] = 0;
-        *((BYTE*)PPCP + 32) = 0;
-        *((BYTE*)PPCP + 33) = 1;
-        *((BYTE*)PPCP + 34) = 0;
-        *((BYTE*)PPCP + 35) = 0;
-        PPCP[11] = text;
-        PPCP[12] = 0;
-        PPCP[13] = 1065353216;
-        PPCP[14] = 1065353216;
-        PPCP[15] = 1065353216;
-        PPCP[16] = 1065353216;
-        *((BYTE*)PPCP + 68) = 1;
-        PPCP[18] = 2;
-        *PPCP = (DWORD)_PPReturnToStock_vtbl;
-        *((BYTE*)PPCP + 69) = 1;
+        IconOption_Init(option, _PPReturnToStock_vtbl, icon, text, 0, false, true);
+        option->OptionKind = 2;
     }
-    else
-    {
-        PPCP = 0;
-    }
-    (*(void(__thiscall**)(DWORD*, DWORD*))(*ChoosePerformancePackages + 24))(ChoosePerformancePackages, PPCP);
+    IconScrollerMenu_AddOption(screen, option);
 }
 
-void __fastcall ChoosePerformancePackages_Setup(DWORD* ChoosePerformancePackages, void* EDX_Unused)
+void __fastcall ChoosePerformancePackages_Setup(ChoosePerformancePackages* screen, void* EDX_Unused)
 {
     // Read Part Options for the car
     DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
@@ -540,9 +480,9 @@ void __fastcall ChoosePerformancePackages_Setup(DWORD* ChoosePerformancePackages
     //DWORD Icon, Text;
 
     ChoosePerformancePackages_AddIndividualPartsOption(
-        ChoosePerformancePackages,
+        screen,
         EDX_Unused,
-        ChoosePerformancePackages_GetIconForPackageType(ChoosePerformancePackages, EDX_Unused, *(int*)_ChoosePerformancePackages_CurrentPackageType), // PERFORMANCE_ICON_CHOOSE_SPECIFIC_PARTS
+        ChoosePerformancePackages_GetIconForPackageType(screen, EDX_Unused, *(int*)_ChoosePerformancePackages_CurrentPackageType), // PERFORMANCE_ICON_CHOOSE_SPECIFIC_PARTS
         CT_bStringHash("PERFORMANCE_CHOOSE_SPECIFIC"));
 
     bool PacksAvailable = 1;
@@ -550,7 +490,7 @@ void __fastcall ChoosePerformancePackages_Setup(DWORD* ChoosePerformancePackages
     if (*(int*)_FEDatabase == 1 && *(int*)0x83898C == 1)
     {
         PacksAvailable = 0;
-        *((BYTE*)ChoosePerformancePackages + 354) = 1;
+        screen->field_162 = 1;
     }
     *(int*)_ChoosePerformancePackages_bBrowsingIndividualParts = 1;
 
@@ -558,7 +498,7 @@ void __fastcall ChoosePerformancePackages_Setup(DWORD* ChoosePerformancePackages
     {
         for (int i = 1; i < GetEndPerfPackageEnum(); i++)
         {
-            DWORD* PerfPack = GetPerformancePackage_Type_Level(*(int*)_ChoosePerformancePackages_CurrentPackageType, i);
+            PerformancePackage* PerfPack = GetPerformancePackage_Type_Level(*(int*)_ChoosePerformancePackages_CurrentPackageType, i);
 
             //if (PerfPack)
             {
@@ -568,10 +508,10 @@ void __fastcall ChoosePerformancePackages_Setup(DWORD* ChoosePerformancePackages
                 Icon = bStringHash(buf);
                 */
                 ChoosePerformancePackages_AddPackageOption(
-                    ChoosePerformancePackages,
+                    screen,
                     EDX_Unused,
-                    ChoosePerformancePackages_GetIconForPackageLevel(ChoosePerformancePackages, EDX_Unused, *(int*)_ChoosePerformancePackages_CurrentPackageType, i),
-                    ChoosePerformancePackages_GetLangHashForPackageLevel(ChoosePerformancePackages, EDX_Unused, *(int*)_ChoosePerformancePackages_CurrentPackageType, i),
+                    ChoosePerformancePackages_GetIconForPackageLevel(screen, EDX_Unused, *(int*)_ChoosePerformancePackages_CurrentPackageType, i),
+                    ChoosePerformancePackages_GetLangHashForPackageLevel(screen, EDX_Unused, *(int*)_ChoosePerformancePackages_CurrentPackageType, i),
                     PerfPack,
                     i);
             }
@@ -579,19 +519,19 @@ void __fastcall ChoosePerformancePackages_Setup(DWORD* ChoosePerformancePackages
     }
 
     ChoosePerformancePackages_AddReturnToStockOption(
-        ChoosePerformancePackages,
+        screen,
         EDX_Unused,
         CT_bStringHash("GENERIC_STOCK"),
         CT_bStringHash("PERFORMANCE_RETURN_TO_STOCK"));
 
-    *((BYTE*)ChoosePerformancePackages + 352) = 1;
-    *((BYTE*)ChoosePerformancePackages + 353) = 1;
+    screen->field_160 = 1;
+    screen->field_161 = 1;
 
-    FEngShowPackage(*(char const**)_gCC_BUY_PERF_PARTS, (const char*)ChoosePerformancePackages[1], 0xFF, 0); // UI_BuyPerformanceParts.fng
-    (*(void(__thiscall**)(DWORD*, int))(ChoosePerformancePackages[19] + 32))(ChoosePerformancePackages + 19, 1); // IconScroller::SetInitialPos
+    FEngShowPackage(*(char const**)_gCC_BUY_PERF_PARTS, screen->PackageName, 0xFF, 0); // UI_BuyPerformanceParts.fng
+    IconPanel_SetInitialPos(&screen->Options, 1);
 
-    DWORD* FEObject = (DWORD*)FEngFindObject((const char*)ChoosePerformancePackages[1], CT_bStringHash("NON_INTERACTIVE_GROUP_2"));
+    DWORD* FEObject = (DWORD*)FEngFindObject(screen->PackageName, CT_bStringHash("NON_INTERACTIVE_GROUP_2"));
     FEngSetInvisible(FEObject);
 
-    (*(void(__thiscall**)(DWORD*))(*ChoosePerformancePackages + 16))(ChoosePerformancePackages); // ChoosePerformancePackages::RefreshHeader
+    MenuScreen_RefreshHeader(screen); // ChoosePerformancePackages::RefreshHeader
 }

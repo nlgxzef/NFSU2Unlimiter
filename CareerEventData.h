@@ -2,6 +2,24 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 
+struct CareerEventData
+{
+	unsigned short EventName;
+	BYTE _pad002[0xB];
+	BYTE IsSUVRace;
+	BYTE _pad00E[0x1];
+	BYTE EventType;
+	BYTE _pad010[0x24];
+	BYTE EventIcon;
+	BYTE _pad035[0xA7];
+	int field_DC;
+};
+static_assert(sizeof(CareerEventData) == 0xE0, "CareerEventData size");
+static_assert(offsetof(CareerEventData, IsSUVRace) == 0xD, "CareerEventData::IsSUVRace");
+static_assert(offsetof(CareerEventData, EventType) == 0xF, "CareerEventData::EventType");
+static_assert(offsetof(CareerEventData, EventIcon) == 0x34, "CareerEventData::EventIcon");
+static_assert(offsetof(CareerEventData, field_DC) == 0xDC, "CareerEventData::field_DC");
+
 #define MAX_RANDOM_STRINGS 99
 
 int SUVRandomCnt = 0;
@@ -19,7 +37,7 @@ void CountRandomEngageStrings()
 	}
 }
 
-unsigned int __fastcall CareerEventData_GetEngageDialogBody(BYTE* CareerEventData, void* EDX_Unused)
+unsigned int __fastcall CareerEventData_GetEngageDialogBody(CareerEventData* event, void* EDX_Unused)
 {
     unsigned int result; // eax
     const char* RandomRaceString; // esi
@@ -42,24 +60,24 @@ unsigned int __fastcall CareerEventData_GetEngageDialogBody(BYTE* CareerEventDat
 
     // If the event has a specific engage string, return its hash.
     // Example: "ENGAGE_STAGE_0_SPRINT_0"
-    result = FEngHashString("ENGAGE_%s", (const char*)(CareerStringTable + *(unsigned __int16*)CareerEventData));
+    result = FEngHashString("ENGAGE_%s", (const char*)(CareerStringTable + event->EventName));
     char const* StringData = (char const*)MakeUserCall(SearchForString, 1, edx, result);
     if (StringData) return result;
 
     // Else, return a random one.
     RandomRaceString = 0;
     DriftRandomCnt = 0;
-    if (CareerEventData[13] == 1)                          // IsSUVRace
+    if (event->IsSUVRace == 1)
     {
         SUVRandom = bRandom(9);
         result = FEngHashString("ENGAGE_SUV_RANDOM_%d", SUVRandom + 1);
     }
     else
     {
-        EventIcon = CareerEventData[52];                       // EventIcon
+        EventIcon = event->EventIcon;
         if (EventIcon == 1)                       // Sponsor
         {
-            switch (CareerEventData[15])
+            switch (event->EventType)
             {
             case 0u:
                 SponsoredCircuitRandom = bRandom(11);
@@ -91,7 +109,7 @@ unsigned int __fastcall CareerEventData_GetEngageDialogBody(BYTE* CareerEventDat
         }
         else
         {
-            switch (CareerEventData[15])                       // Regular
+            switch (event->EventType)                       // Regular
             {
             case 0u:
                 CircuitRandom = bRandom(18);

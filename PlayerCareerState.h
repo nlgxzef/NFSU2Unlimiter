@@ -19,7 +19,7 @@ int __fastcall PlayerCareerState_GetCarPartCost(DWORD *PlayerCareerState, void *
     if (!part) return 0;
 
     unlockable = MapCarPartToUnlockable(slot, part);
-    UpgradeLevel = *((BYTE*)part + 5) >> 5;
+    UpgradeLevel = ((CarPart*)part)->GroupNumber_UpgradeLevel >> 5;
 
     v5 = UpgradeLevel;
     if (UpgradeLevel == 4)
@@ -58,8 +58,8 @@ int __fastcall PlayerCareerState_GetCarPartRep(DWORD* PlayerCareerState, void* E
     int result; // eax
 
     unlockable = MapCarPartToUnlockable(slot, part);
-    result = GetUnlockablePartRep(unlockable, *((BYTE*)part + 5) >> 5);
-    if (slot == CARSLOTID_BASE_PAINT && *(DWORD*)part == *(DWORD*)(0x890 * type + *(DWORD*)_CarTypeInfoArray + 0x84C) || result == -1)
+    result = GetUnlockablePartRep(unlockable, ((CarPart*)part)->GroupNumber_UpgradeLevel >> 5);
+    if (slot == CARSLOTID_BASE_PAINT && ((CarPart*)part)->PartNameHash == ((CarTypeInfo*)*(DWORD*)_CarTypeInfoArray)[type].DefaultBasePaint || result == -1)
 		return 0; // stock paint
     return CarPart_GetAppliedAttributeUParam(part, CT_bStringHash("REP"), result);
 }

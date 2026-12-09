@@ -26,10 +26,10 @@ void ChooseLoadableTextures(int car_type, DWORD* engine_info, int units, DWORD* 
     // Check if the gauge part has a custom prefix
     if (!IsDrag)
     {
-        DWORD* DriverInfoByPlayerNumber = RaceParameters_GetDriverInfoByPlayerNumber((DWORD*)_TheRaceParameters, 0);
-        if (DriverInfoByPlayerNumber && *(char*)DriverInfoByPlayerNumber <= 0)
+        DriverInfo* driver = RaceParameters_GetDriverInfoByPlayerNumber((DWORD*)_TheRaceParameters, 0);
+        if (driver && driver->field_0 <= 0)
         {
-            DWORD* ride = DriverInfoByPlayerNumber + 4; // Get RideInfo from DriverInfo
+            RideInfo* ride = driver->GetRideInfo();
             if (ride)
             {
                 DWORD* Part = RideInfo_GetPart(ride, CARSLOTID_CUSTOM_HUD); // get HUD

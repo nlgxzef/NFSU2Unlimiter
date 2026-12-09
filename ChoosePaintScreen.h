@@ -14,10 +14,10 @@ void __declspec(naked) PushCantPaintTrunkDialogText()
     }
 }
 
-bool __fastcall ChoosePaintScreen_CanPaintThisPart(DWORD* ChoosePaintScreen, void* EDX_Unused)
+bool __fastcall ChoosePaintScreen_CanPaintThisPart(ChoosePaintScreen* screen, void* EDX_Unused)
 {
     bool result = 1; // al
-    int CategoryNode; // eax MAPDST
+    PaintSelectionThing* CategoryNode; // eax MAPDST
     int CarSlotID; // ecx
     int CarSlotIDToCheck; // esi
     DWORD* TheCarPart; // eax MAPDST
@@ -25,26 +25,26 @@ bool __fastcall ChoosePaintScreen_CanPaintThisPart(DWORD* ChoosePaintScreen, voi
 
     if (State == 1)
         return 1;
-    CategoryNode = ChoosePaintScreen[22];
+    CategoryNode = (PaintSelectionThing*)screen->Options.pCurrentNode;
     CarSlotID = CARSLOTID_LAST_NONRENDER;
     if (CategoryNode)
-        CarSlotID = *(DWORD*)(CategoryNode + 72);
+        CarSlotID = CategoryNode->SlotID;
     switch (CarSlotID)
     {
     case CARSLOTID_BASE_PAINT:
         return 1;
     case CARSLOTID_PAINT_ENGINE:
-        return CarCustomizeManager_IsEnginePaintable((DWORD*)gCarCustomizeManager, EDX_Unused);
+        return CarCustomizeManager_IsEnginePaintable((CarCustomizeManager*)gCarCustomizeManager, EDX_Unused);
     case CARSLOTID_PAINT_SPOILER:
         CarSlotIDToCheck = CARSLOTID_SPOILER;
         goto CheckIfPaintable;
     case CARSLOTID_PAINT_BRAKE:
-        return CarCustomizeManager_AreBrakesPaintable((DWORD*)gCarCustomizeManager, EDX_Unused);
+        return CarCustomizeManager_AreBrakesPaintable((CarCustomizeManager*)gCarCustomizeManager, EDX_Unused);
     case CARSLOTID_PAINT_EXHAUST:
         CarSlotIDToCheck = CARSLOTID_EXHAUST;
         goto CheckIfPaintable;
     case CARSLOTID_PAINT_AUDIO:
-        return CarCustomizeManager_IsTrunkPaintable((DWORD*)gCarCustomizeManager, EDX_Unused);
+        return CarCustomizeManager_IsTrunkPaintable((CarCustomizeManager*)gCarCustomizeManager, EDX_Unused);
     case CARSLOTID_PAINT_RIM:
     case CARSLOTID_PAINT_SPINNER:
         CarSlotIDToCheck = CARSLOTID_FRONT_WHEEL;
@@ -55,9 +55,9 @@ bool __fastcall ChoosePaintScreen_CanPaintThisPart(DWORD* ChoosePaintScreen, voi
     case CARSLOTID_PAINT_MIRROR:
         CarSlotIDToCheck = CARSLOTID_WING_MIRROR;
     CheckIfPaintable:
-        TheCarPart = RideInfo_GetPart((DWORD*)gTheRideInfo, CarSlotIDToCheck);
+        TheCarPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, CarSlotIDToCheck);
         if (!TheCarPart
-            || (*((BYTE*)TheCarPart + 5) & 0xE0) == 0
+            || (((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0xE0) == 0
             || (CarSlotIDToCheck == CARSLOTID_SPOILER 
                 || CarSlotIDToCheck == CARSLOTID_ROOF 
                 || CarSlotIDToCheck == CARSLOTID_WING_MIRROR) // SPOILER, ROOF, WING_MIRROR
@@ -71,7 +71,7 @@ bool __fastcall ChoosePaintScreen_CanPaintThisPart(DWORD* ChoosePaintScreen, voi
             if (CarSlotID == CARSLOTID_SPINNER)
             {
                  result = CarPart_HasAppliedAttribute(TheCarPart, CT_bStringHash("SPINNER_TEXTURE"))
-                     || (TheCarPart != RideInfo_GetPart((DWORD*)gTheRideInfo, CARSLOTID_REAR_WHEEL));
+                     || (TheCarPart != RideInfo_GetPart((RideInfo*)gTheRideInfo, CARSLOTID_REAR_WHEEL));
             }
         }
         else
@@ -85,7 +85,7 @@ bool __fastcall ChoosePaintScreen_CanPaintThisPart(DWORD* ChoosePaintScreen, voi
 }
 
 
-DWORD __fastcall ChoosePaintScreen_GetPaintBrandHashFromCarSlotId(DWORD* ChoosePaintScreen, void* EDX_Unused, int CarSlotID)
+DWORD __fastcall ChoosePaintScreen_GetPaintBrandHashFromCarSlotId(ChoosePaintScreen* screen, void* EDX_Unused, int CarSlotID)
 {
     unsigned int FirstAvailableType = 0; // eax
 
@@ -145,11 +145,11 @@ DWORD __fastcall ChoosePaintScreen_GetPaintBrandHashFromCarSlotId(DWORD* ChooseP
     return FirstAvailableType;
 }
 
-void __fastcall ChoosePaintScreen_BuildPaintCategoryList(DWORD* ChoosePaintScreen, void* EDX_Unused)
+void __fastcall ChoosePaintScreen_BuildPaintCategoryList(ChoosePaintScreen* screen, void* EDX_Unused)
 {
     DWORD* CarPart; // edi
     unsigned int NumColours; // eax
-    DWORD* APaintSelectionThing; // edi MAPDST
+    PaintSelectionThing* APaintSelectionThing; // edi MAPDST
     bool IsLocked; // al MAPDST
 
     int State = *(DWORD*)__PaintMenuState;
@@ -164,172 +164,162 @@ void __fastcall ChoosePaintScreen_BuildPaintCategoryList(DWORD* ChoosePaintScree
     default:
         if (CarConfigs[CarTypeID].Paint.BasePaint)
         {
-            APaintSelectionThing = (DWORD*)j__malloc(0x4Cu);
+            APaintSelectionThing = (PaintSelectionThing*)j__malloc(sizeof(PaintSelectionThing));
             if (APaintSelectionThing)
             {
-                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(ChoosePaintScreen, CARSLOTID_BASE_PAINT);
+                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(screen, CARSLOTID_BASE_PAINT);
                 PaintSelectionThing_Create(APaintSelectionThing,
                     CARSLOTID_BASE_PAINT,
                     CarConfigs[CarTypeID].Icons.PaintBasePaint,
                     CarConfigs[CarTypeID].Names.PaintBasePaint,
                     0,
                     IsLocked);
-                (*(void(__thiscall**)(DWORD*, DWORD*))(*(DWORD*)ChoosePaintScreen + 24))(ChoosePaintScreen, APaintSelectionThing);
+                IconScrollerMenu_AddOption(screen, APaintSelectionThing);
             }
-            else APaintSelectionThing = 0;
         }
 
         if (CarConfigs[CarTypeID].Paint.SpoilerPaint)
         {
-            APaintSelectionThing = (DWORD*)j__malloc(0x4Cu);
+            APaintSelectionThing = (PaintSelectionThing*)j__malloc(sizeof(PaintSelectionThing));
             if (APaintSelectionThing)
             {
-                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(ChoosePaintScreen, CARSLOTID_PAINT_SPOILER);
+                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(screen, CARSLOTID_PAINT_SPOILER);
                 PaintSelectionThing_Create(APaintSelectionThing,
                     CARSLOTID_PAINT_SPOILER,
                     CarConfigs[CarTypeID].Icons.PaintSpoilerPaint,
                     CarConfigs[CarTypeID].Names.PaintSpoilerPaint,
                     0,
                     IsLocked);
-                (*(void(__thiscall**)(DWORD*, DWORD*))(*(DWORD*)ChoosePaintScreen + 24))(ChoosePaintScreen, APaintSelectionThing);
+                IconScrollerMenu_AddOption(screen, APaintSelectionThing);
             }
-            else APaintSelectionThing = 0;
         }
 
         if (CarConfigs[CarTypeID].Paint.RoofScoopPaint)
         {
-            APaintSelectionThing = (DWORD*)j__malloc(0x4Cu);
+            APaintSelectionThing = (PaintSelectionThing*)j__malloc(sizeof(PaintSelectionThing));
             if (APaintSelectionThing)
             {
-                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(ChoosePaintScreen, CARSLOTID_PAINT_ROOF);
+                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(screen, CARSLOTID_PAINT_ROOF);
                 PaintSelectionThing_Create(APaintSelectionThing,
                     CARSLOTID_PAINT_ROOF,
                     CarConfigs[CarTypeID].Icons.PaintRoofScoopPaint,
                     CarConfigs[CarTypeID].Names.PaintRoofScoopPaint,
                     0,
                     IsLocked);
-                (*(void(__thiscall**)(DWORD*, DWORD*))(*(DWORD*)ChoosePaintScreen + 24))(ChoosePaintScreen, APaintSelectionThing);
+                IconScrollerMenu_AddOption(screen, APaintSelectionThing);
             }
-            else APaintSelectionThing = 0;
         }
 
         if (CarConfigs[CarTypeID].Paint.MirrorPaint)
         {
-            APaintSelectionThing = (DWORD*)j__malloc(0x4Cu);
+            APaintSelectionThing = (PaintSelectionThing*)j__malloc(sizeof(PaintSelectionThing));
             if (APaintSelectionThing)
             {
-                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(ChoosePaintScreen, CARSLOTID_PAINT_MIRROR);
+                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(screen, CARSLOTID_PAINT_MIRROR);
                 PaintSelectionThing_Create(APaintSelectionThing,
                     CARSLOTID_PAINT_MIRROR,
                     CarConfigs[CarTypeID].Icons.PaintMirrorPaint,
                     CarConfigs[CarTypeID].Names.PaintMirrorPaint,
                     0,
                     IsLocked);
-                (*(void(__thiscall**)(DWORD*, DWORD*))(*(DWORD*)ChoosePaintScreen + 24))(ChoosePaintScreen, APaintSelectionThing);
+                IconScrollerMenu_AddOption(screen, APaintSelectionThing);
             }
-            else APaintSelectionThing = 0;
         }
 
         if (CarConfigs[CarTypeID].Paint.RimPaint)
         {
-            APaintSelectionThing = (DWORD*)j__malloc(0x4Cu);
+            APaintSelectionThing = (PaintSelectionThing*)j__malloc(sizeof(PaintSelectionThing));
             if (APaintSelectionThing)
             {
-                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(ChoosePaintScreen, CARSLOTID_PAINT_RIM);
+                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(screen, CARSLOTID_PAINT_RIM);
                 PaintSelectionThing_Create(APaintSelectionThing,
                     CARSLOTID_PAINT_RIM,
                     CarConfigs[CarTypeID].Icons.PaintRimPaint,
                     CarConfigs[CarTypeID].Names.PaintRimPaint,
                     0,
                     IsLocked);
-                (*(void(__thiscall**)(DWORD*, DWORD*))(*(DWORD*)ChoosePaintScreen + 24))(ChoosePaintScreen, APaintSelectionThing);
+                IconScrollerMenu_AddOption(screen, APaintSelectionThing);
             }
-            else APaintSelectionThing = 0;
         }
 
         if (CarConfigs[CarTypeID].Paint.SpinnerPaint)
         {
-            APaintSelectionThing = (DWORD*)j__malloc(0x4Cu);
+            APaintSelectionThing = (PaintSelectionThing*)j__malloc(sizeof(PaintSelectionThing));
             if (APaintSelectionThing)
             {
-                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(ChoosePaintScreen, CARSLOTID_PAINT_SPINNER);
+                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(screen, CARSLOTID_PAINT_SPINNER);
                 PaintSelectionThing_Create(APaintSelectionThing,
                     CARSLOTID_PAINT_SPINNER,
                     CarConfigs[CarTypeID].Icons.PaintSpinnerPaint,
                     CarConfigs[CarTypeID].Names.PaintSpinnerPaint,
                     0,
                     IsLocked);
-                (*(void(__thiscall**)(DWORD*, DWORD*))(*(DWORD*)ChoosePaintScreen + 24))(ChoosePaintScreen, APaintSelectionThing);
+                IconScrollerMenu_AddOption(screen, APaintSelectionThing);
             }
-            else APaintSelectionThing = 0;
         }
 
         if (CarConfigs[CarTypeID].Paint.BrakePaint)
         {
-            APaintSelectionThing = (DWORD*)j__malloc(0x4Cu);
+            APaintSelectionThing = (PaintSelectionThing*)j__malloc(sizeof(PaintSelectionThing));
             if (APaintSelectionThing)
             {
-                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(ChoosePaintScreen, CARSLOTID_PAINT_BRAKE);
+                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(screen, CARSLOTID_PAINT_BRAKE);
                 PaintSelectionThing_Create(APaintSelectionThing,
                     CARSLOTID_PAINT_BRAKE,
                     CarConfigs[CarTypeID].Icons.PaintBrakePaint,
                     CarConfigs[CarTypeID].Names.PaintBrakePaint,
                     0,
                     IsLocked);
-                (*(void(__thiscall**)(DWORD*, DWORD*))(*(DWORD*)ChoosePaintScreen + 24))(ChoosePaintScreen, APaintSelectionThing);
+                IconScrollerMenu_AddOption(screen, APaintSelectionThing);
             }
-            else APaintSelectionThing = 0;
         }
 
         if (CarConfigs[CarTypeID].Paint.EnginePaint)
         {
-            APaintSelectionThing = (DWORD*)j__malloc(0x4Cu);
+            APaintSelectionThing = (PaintSelectionThing*)j__malloc(sizeof(PaintSelectionThing));
             if (APaintSelectionThing)
             {
-                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(ChoosePaintScreen, CARSLOTID_PAINT_ENGINE);
+                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(screen, CARSLOTID_PAINT_ENGINE);
                 PaintSelectionThing_Create(APaintSelectionThing,
                     CARSLOTID_PAINT_ENGINE,
                     CarConfigs[CarTypeID].Icons.PaintEnginePaint,
                     CarConfigs[CarTypeID].Names.PaintEnginePaint,
                     0,
                     IsLocked);
-                (*(void(__thiscall**)(DWORD*, DWORD*))(*(DWORD*)ChoosePaintScreen + 24))(ChoosePaintScreen, APaintSelectionThing);
+                IconScrollerMenu_AddOption(screen, APaintSelectionThing);
             }
-            else APaintSelectionThing = 0;
         }
 
         if (CarConfigs[CarTypeID].Paint.TrunkPaint)
         {
-            APaintSelectionThing = (DWORD*)j__malloc(0x4Cu);
+            APaintSelectionThing = (PaintSelectionThing*)j__malloc(sizeof(PaintSelectionThing));
             if (APaintSelectionThing)
             {
-                IsLocked = 0; //ChoosePaintScreen_IsPaintMenuLocked(ChoosePaintScreen, CARSLOTID_PAINT_AUDIO);
+                IsLocked = 0; //ChoosePaintScreen_IsPaintMenuLocked(screen, CARSLOTID_PAINT_AUDIO);
                 PaintSelectionThing_Create(APaintSelectionThing,
                     CARSLOTID_PAINT_AUDIO,
                     CarConfigs[CarTypeID].Icons.PaintTrunkPaint,
                     CarConfigs[CarTypeID].Names.PaintTrunkPaint,
                     0,
                     IsLocked);
-                (*(void(__thiscall**)(DWORD*, DWORD*))(*(DWORD*)ChoosePaintScreen + 24))(ChoosePaintScreen, APaintSelectionThing);
+                IconScrollerMenu_AddOption(screen, APaintSelectionThing);
             }
-            else APaintSelectionThing = 0;
         }
 
         if (CarConfigs[CarTypeID].Paint.ExhaustPaint)
         {
-            APaintSelectionThing = (DWORD*)j__malloc(0x4Cu);
+            APaintSelectionThing = (PaintSelectionThing*)j__malloc(sizeof(PaintSelectionThing));
             if (APaintSelectionThing)
             {
-                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(ChoosePaintScreen, CARSLOTID_PAINT_EXHAUST);
+                IsLocked = ChoosePaintScreen_IsPaintMenuLocked(screen, CARSLOTID_PAINT_EXHAUST);
                 PaintSelectionThing_Create(APaintSelectionThing,
                     CARSLOTID_PAINT_EXHAUST,
                     CarConfigs[CarTypeID].Icons.PaintExhaustPaint,
                     CarConfigs[CarTypeID].Names.PaintExhaustPaint,
                     0,
                     IsLocked);
-                (*(void(__thiscall**)(DWORD*, DWORD*))(*(DWORD*)ChoosePaintScreen + 24))(ChoosePaintScreen, APaintSelectionThing);
+                IconScrollerMenu_AddOption(screen, APaintSelectionThing);
             }
-            else APaintSelectionThing = 0;
         }
 
         break;
@@ -341,39 +331,39 @@ void __fastcall ChoosePaintScreen_BuildPaintCategoryList(DWORD* ChoosePaintScree
             NumColours = CarPart_GetAppliedAttributeUParam(CarPart, CT_bStringHash("NUMREMAPCOLOURS"), 0);
             for (int i = 1; i <= NumColours; i++)
             {
-                APaintSelectionThing = (DWORD*)j__malloc(0x4Cu);
+                APaintSelectionThing = (PaintSelectionThing*)j__malloc(sizeof(PaintSelectionThing));
                 if (APaintSelectionThing)
                 {
                     PaintSelectionThing_Create(APaintSelectionThing,
-                        ChoosePaintScreen_GetCarSlotIDForVinylPaintLayer(ChoosePaintScreen, *(int*)_CurrCarSlotID, i),
+                        ChoosePaintScreen_GetCarSlotIDForVinylPaintLayer(screen, *(int*)_CurrCarSlotID, i),
                         FEngHashString("PAINT_ICON_%d", i),
                         CarPart_GetAppliedAttributeUParam(CarPart, FEngHashString("COLOR%dLANGUAGEHASH", i-1), CT_bStringHash("PAINT_CHOOSE_VINYL_COLORS")),
                         0,
                         0);
-                    (*(void(__thiscall**)(DWORD*, DWORD*))(*(DWORD*)ChoosePaintScreen + 24))(ChoosePaintScreen, APaintSelectionThing);
+                    IconScrollerMenu_AddOption(screen, APaintSelectionThing);
                 }
-                else APaintSelectionThing = 0;
             }
         }
         break;
 
     /*case 2: // Decal Paint - Cut Feature
-        APaintSelectionThing = (DWORD*)j__malloc(0x4Cu);
+        APaintSelectionThing = (PaintSelectionThing*)j__malloc(sizeof(PaintSelectionThing));
         if (APaintSelectionThing)
         {
             PaintSelectionThing_Create(APaintSelectionThing, 97, bStringHash("PAINT_ICON_1"), bStringHash("PAINT_CHOOSE_DECAL_COLORS"), 0, 0);
-            (*(void(__thiscall**)(DWORD*, DWORD*))(*(DWORD*)ChoosePaintScreen + 24))(ChoosePaintScreen, APaintSelectionThing);
+            IconScrollerMenu_AddOption(screen, APaintSelectionThing);
         }
         else
             APaintSelectionThing = 0;
         break;*/
     }
 
-    (*(void(__thiscall**)(DWORD*, int))(ChoosePaintScreen[19] + 32))(ChoosePaintScreen + 19, 1); // RefreshHeader
-    if (ChoosePaintScreen[22])
-        ChoosePaintScreen[93] = ChoosePaintScreen_GetPaintBrandHashFromCarSlotId(ChoosePaintScreen, EDX_Unused, *(DWORD*)(ChoosePaintScreen[22] + 72));
+    IconPanel_SetInitialPos(&screen->Options, 1);
+    PaintSelectionThing* category = (PaintSelectionThing*)screen->Options.pCurrentNode;
+    if (category)
+        screen->PaintBrandHash = ChoosePaintScreen_GetPaintBrandHashFromCarSlotId(screen, EDX_Unused, category->SlotID);
     else
-        ChoosePaintScreen[93] = PaintGroups[1].BrandNameHash;
+        screen->PaintBrandHash = PaintGroups[1].BrandNameHash;
 }
 
 int GetPaintIDFromType(DWORD PaintTypeHash)
@@ -532,27 +522,27 @@ int GetNextAvailablePaintIDFromType(int CurrID, int MinID, int CarSlotID, int Di
     return loc;
 }
 
-void __fastcall ChoosePaintScreen_RedrawSwatches(DWORD* ChoosePaintScreen, void* EDX_Unused, int NewHighlightID)
+void __fastcall ChoosePaintScreen_RedrawSwatches(ChoosePaintScreen* screen, void* EDX_Unused, int NewHighlightID)
 {
     // Calculate datum offset
-    char const* PackageName = (char const*)ChoosePaintScreen[1];
-    DWORD* dtm = (DWORD*)ChoosePaintScreen[86];
-    DWORD* head = ChoosePaintScreen + 86;
+    char const* PackageName = screen->PackageName;
+    bTList<PaintDatum>& Datums = screen->PaintDatums;
+    PaintDatum* const End = (PaintDatum*)Datums.EndOfList();
     DWORD* TheCarPart;
     DWORD* FEObj;
     DWORD FEObjHsh;
-    int NumHorDatums = ChoosePaintScreen[94]; // ebx MAPDST
-    int NumDatums = ChoosePaintScreen[95]; // edi
+    int NumHorDatums = screen->NumHorDatums; // ebx MAPDST
+    int NumDatums = screen->NumDatums; // edi
     int CurrHighlightID;
     BYTE r, g, b, a;
     int i = 0;
 
     int DatumOffset_Prev = DatumOffset;
 
-    if (dtm != head)
+    if (!Datums.IsEmpty())
     {
         // Get current highlighted item
-        CurrHighlightID = NewHighlightID; //bList_TraversebList(ChoosePaintScreen + 86, (DWORD*)ChoosePaintScreen[90]) - 1;
+        CurrHighlightID = NewHighlightID;
 
         if (CurrHighlightID < DatumOffset)
         {
@@ -571,97 +561,70 @@ void __fastcall ChoosePaintScreen_RedrawSwatches(DWORD* ChoosePaintScreen, void*
     // Refresh swatches if necessary
     if (DatumOffset_Prev != DatumOffset)
     {
-        // Make all swatch objects invisible first and remove their FEObject pointers
-        while ((dtm != head) && i < NumPaintSwatchObjects)
+        // Make all swatch objects invisible first
+        for (PaintDatum* dtm = Datums.GetHead(); dtm != End && i < NumPaintSwatchObjects; dtm = dtm->GetNext())
         {
             FEObjHsh = FEngHashString("PAINT_SWATCH_%d", i + 1);
             FEngSetInvisible_Pkg(PackageName, FEObjHsh);
-            //dtm[4] = 0; // FEObject
             ++i;
-            dtm = (DWORD*)dtm[0]; //next
         }
 
         // Refresh
         i = 0;
         int j = 0;
-        dtm = (DWORD*)ChoosePaintScreen[86];
-        while ((dtm != head) /* && i < NumPaintSwatchObjects*/ && j < NumDatums)
+        for (PaintDatum* dtm = Datums.GetHead(); dtm != End && j < NumDatums; dtm = dtm->GetNext(), ++j)
         {
-            if (j >= DatumOffset)
+            if (j >= DatumOffset && i < NumPaintSwatchObjects)
             {
-                if (i < NumPaintSwatchObjects)
+                TheCarPart = (DWORD*)dtm->ThePart;
+                FEObjHsh = FEngHashString("PAINT_SWATCH_%d", i + 1);
+                FEObj = (DWORD*)FEngFindObject(PackageName, FEObjHsh);
+                if (FEObj) // set color
                 {
-                    TheCarPart = (DWORD*)dtm[2];
-                    FEObjHsh = FEngHashString("PAINT_SWATCH_%d", i + 1);
-                    FEObj = (DWORD*)FEngFindObject(PackageName, FEObjHsh);
-                    if (FEObj) // set color
-                    {
-                        FEngSetVisible(FEObj);
+                    FEngSetVisible(FEObj);
 
-                        r = CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("DISPRED"), CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("RED"), 0)) % 256;
-                        g = CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("DISPGREEN"), CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("GREEN"), 0)) % 256;
-                        b = CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("DISPBLUE"), CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("BLUE"), 0)) % 256;
-                        a = 255; // CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("DISPALPHA"), CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("ALPHA"), 0)) % 256;
+                    r = CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("DISPRED"), CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("RED"), 0)) % 256;
+                    g = CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("DISPGREEN"), CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("GREEN"), 0)) % 256;
+                    b = CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("DISPBLUE"), CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("BLUE"), 0)) % 256;
+                    a = 255; // CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("DISPALPHA"), CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("ALPHA"), 0)) % 256;
 
-                        FEngSetColor(FEObj, b | ((g | ((r | 0xFFFFFF00) << 8)) << 8));
-                        dtm[4] = (DWORD)FEObj;
-                        ++i;
-                    }
-                    
+                    FEngSetColor(FEObj, b | ((g | ((r | 0xFFFFFF00) << 8)) << 8));
+                    dtm->pSwatch = (FEObject*)FEObj;
+                    ++i;
                 }
-                else
-                {
-                    dtm[4] = 0; // FEObject
-                }
-                
             }
             else
             {
-                dtm[4] = 0; // FEObject
+                dtm->pSwatch = nullptr; // not on screen
             }
-
-            ++j;
-            dtm = (DWORD*)dtm[0]; //next
         }
     }
 }
 
-void __fastcall ChoosePaintScreen_BuildPaintList(DWORD* ChoosePaintScreen, void* EDX_Unused)
+// Moves the highlight image onto a swatch
+void ChoosePaintScreen_MoveHighlight(ChoosePaintScreen* screen, PaintDatum* datum)
 {
-    DWORD PartsBList[2];
+    float x, y;
+    FEngGetCenter((DWORD*)datum->pSwatch, &x, &y);
+    FEngSetCenter((DWORD*)screen->pHighlightImage, x + screen->SwatchSpacingX, y + screen->SwatchSpacingY);
+}
+
+void __fastcall ChoosePaintScreen_BuildPaintList(ChoosePaintScreen* screen, void* EDX_Unused)
+{
     DWORD* TheCarPart;
-
-    char const* PackageName = (char const*)ChoosePaintScreen[1];
-
-    DWORD* dtm = (DWORD*)ChoosePaintScreen[86];
-    DWORD* head = ChoosePaintScreen + 86;
-    DWORD* tail;
-    DWORD* nxt; // ecx
-    DWORD* prv; // edx
+    char const* PackageName = screen->PackageName;
+    bTList<PaintDatum>& Datums = screen->PaintDatums;
 
     DWORD FEObjHsh;
     DWORD* FEObj;
-    DWORD* PaintDatum;
-    DWORD color;
     BYTE r, g, b, a;
-    float x, y;
 
     int SelectedDatum = 0;
-    int StartDatum = 0;
 
-    if (dtm != ChoosePaintScreen + 86) // Clean the datum list
-    {
-        do
-        {
-            nxt = (DWORD*)dtm[0];
-            prv = (DWORD*)dtm[1];
-            prv[0] = dtm[0];
-            nxt[1] = (DWORD)prv;
-            j__free(dtm);
-            dtm = (DWORD*)head[0];
-        } while ((DWORD*)head[0] != head);
-    }
-    
+    // Clean the datum list
+    while (!Datums.IsEmpty())
+        j__free(Datums.RemoveHead());
+
     // Make all swatch objects invisible first
     for (int i = 0; i < NumPaintSwatchObjects; i++)
     {
@@ -669,60 +632,54 @@ void __fastcall ChoosePaintScreen_BuildPaintList(DWORD* ChoosePaintScreen, void*
         FEngSetInvisible_Pkg(PackageName, FEObjHsh);
     }
 
-    DWORD* CategoryNode = (DWORD*)ChoosePaintScreen[22];
-    ChoosePaintScreen[90] = 0; // highlighted
-    ChoosePaintScreen[95] = 0; // num swatches
+    PaintSelectionThing* category = (PaintSelectionThing*)screen->Options.pCurrentNode;
+    screen->Highlighted = nullptr;
+    screen->NumDatums = 0;
 
-    if (CategoryNode)
+    if (category)
     {
-        int CarSlotID = CategoryNode[18];
+        int CarSlotID = category->SlotID;
 
         // Get brand of the installed part
         DWORD* InstalledPart = CarCustomizeManager_GetPaintSetupPart((DWORD*)gCarCustomizeManager, CarSlotID);
-        if (!InstalledPart) InstalledPart = RideInfo_GetPart((DWORD*)gTheRideInfo, CarSlotID);
+        if (!InstalledPart) InstalledPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, CarSlotID);
 
         if (InstalledPart)
         {
-            if (*((BYTE*)ChoosePaintScreen + 396)) ChoosePaintScreen[93] = CarPart_GetAppliedAttributeUParam(InstalledPart, CT_bStringHash("BRAND_NAME"), 0); // BRAND_NAME
+            if (screen->UseInstalledBrand) screen->PaintBrandHash = CarPart_GetAppliedAttributeUParam(InstalledPart, CT_bStringHash("BRAND_NAME"), 0); // BRAND_NAME
         }
 
-        *((BYTE*)ChoosePaintScreen + 396) = 0;
-        PartsBList[0] = (DWORD)PartsBList;
-        PartsBList[1] = (DWORD)PartsBList;
+        screen->UseInstalledBrand = 0;
 
         // Get parts list
-        GetPartsList(CarSlotID, PartsBList, ChoosePaintScreen[93], 0);
+        bTList<SelectablePart> PartsList;
+        PartsList.InitList();
+        GetPartsList(CarSlotID, &PartsList, screen->PaintBrandHash, 0);
 
         // Traverse the list, create datums and color the Paint Swatch objects
-        DWORD* curr_s = (DWORD*)PartsBList[0];
-
-        while ((curr_s != PartsBList)/* && (ChoosePaintScreen[95] < NumPaintSwatchObjects)*/)
+        for (SelectablePart* selPart = PartsList.GetHead();
+            selPart != (SelectablePart*)PartsList.EndOfList();
+            selPart = selPart->GetNext())
         {
-            TheCarPart = (DWORD*)curr_s[2];
+            TheCarPart = (DWORD*)selPart->ThePart;
 
-            if (TheCarPart && ChoosePaintScreen_IsPaintAvailable(ChoosePaintScreen, TheCarPart))
+            if (TheCarPart && ChoosePaintScreen_IsPaintAvailable(screen, TheCarPart))
             {
-                if (TheCarPart == InstalledPart) SelectedDatum = ChoosePaintScreen[95];
+                if (TheCarPart == InstalledPart) SelectedDatum = screen->NumDatums;
 
                 // Make visible
-                FEObjHsh = FEngHashString("PAINT_SWATCH_%d", ChoosePaintScreen[95] + 1);
+                FEObjHsh = FEngHashString("PAINT_SWATCH_%d", screen->NumDatums + 1);
                 FEObj = (DWORD*)FEngFindObject(PackageName, FEObjHsh);
                 if (FEObj) FEngSetVisible(FEObj);
-                
-                // Add datum
-                PaintDatum = (DWORD*)j__malloc(0x14u);
-                if (PaintDatum)
-                {
-                    PaintDatum[2] = (DWORD)TheCarPart;
-                    PaintDatum[3] = CarSlotID;
-                    PaintDatum[4] = (DWORD)FEObj;
 
-                    // add to datum list
-                    tail = (DWORD*)ChoosePaintScreen[87];
-                    tail[0] = (DWORD)PaintDatum;
-                    ChoosePaintScreen[87] = (DWORD)PaintDatum;
-                    PaintDatum[1] = (DWORD)tail;
-                    PaintDatum[0] = (DWORD)(ChoosePaintScreen + 86);
+                // Add datum
+                PaintDatum* datum = (PaintDatum*)j__malloc(sizeof(PaintDatum));
+                if (datum)
+                {
+                    datum->ThePart = (CarPart*)TheCarPart;
+                    datum->field_0C = CarSlotID;
+                    datum->pSwatch = (FEObject*)FEObj;
+                    Datums.AddTail(datum);
 
                     if (FEObj) // set color
                     {
@@ -734,76 +691,49 @@ void __fastcall ChoosePaintScreen_BuildPaintList(DWORD* ChoosePaintScreen, void*
                         FEngSetColor(FEObj, b | ((g | ((r | 0xFFFFFF00) << 8)) << 8));
                     }
                 }
-                else
-                {
-                    PaintDatum = 0;
-                }
-                
             }
 
             // Get next
-            ++ChoosePaintScreen[95];
-            curr_s = (DWORD*)curr_s[0];
+            ++screen->NumDatums;
         }
 
         // Show or hide locked icon
-        if (ChoosePaintScreen[86] == (DWORD)(ChoosePaintScreen + 86)) // no datum
+        if (Datums.IsEmpty()) // no datum
             FEngSetScript_Pkg(PackageName, CT_bStringHash("LOCK_MASTER_2"), "SHOW", 1);
         else
         {
             FEngSetScript_Pkg(PackageName, CT_bStringHash("LOCK_MASTER_2"), "HIDE", 1);
 
             // Refresh if selected one is out of bounds
-            if (SelectedDatum >= NumPaintSwatchObjects) ChoosePaintScreen_RedrawSwatches(ChoosePaintScreen, EDX_Unused, SelectedDatum);
+            if (SelectedDatum >= NumPaintSwatchObjects) ChoosePaintScreen_RedrawSwatches(screen, EDX_Unused, SelectedDatum);
 
             // Highlight selected
-            if (SelectedDatum) ChoosePaintScreen[90] = (DWORD)bList_GetNode(ChoosePaintScreen + 86, SelectedDatum);
-            else ChoosePaintScreen[90] = ChoosePaintScreen[86];
+            screen->Highlighted = SelectedDatum ? (PaintDatum*)Datums.GetNode(SelectedDatum) : Datums.GetHead();
 
-            DWORD* Highlight = (DWORD*)ChoosePaintScreen[90];
-            if (Highlight)
-            {
-                FEngGetCenter((DWORD*)Highlight[4], &x, &y);
-                y = y + *((float*)ChoosePaintScreen + 97);
-                x = x + *((float*)ChoosePaintScreen + 96);
-                FEngSetCenter(*((DWORD**)ChoosePaintScreen + 92), x, y);
-            }
-
+            if (screen->Highlighted)
+                ChoosePaintScreen_MoveHighlight(screen, screen->Highlighted);
         }
 
         // Cleanup
-        curr_s = (DWORD*)PartsBList[0];
-        while (PartsBList[0] != (DWORD)PartsBList)
-        {
-            nxt = (DWORD*)curr_s[0];
-            prv = (DWORD*)curr_s[1];
-            prv[0] = curr_s[0];
-            nxt[1] = (DWORD)prv;
-            j__free(curr_s);
-            curr_s = (DWORD*)PartsBList[0];
-        }
+        while (!PartsList.IsEmpty())
+            j__free(PartsList.RemoveHead());
     }
 }
 
-void __fastcall ChoosePaintScreen_ScrollPaintTypes(DWORD* ChoosePaintScreen, void* EDX_Unused, unsigned int MessageHash)
+void __fastcall ChoosePaintScreen_ScrollPaintTypes(ChoosePaintScreen* screen, void* EDX_Unused, unsigned int MessageHash)
 {
-    DWORD v4; // eax
-    DWORD* v5; // eax
-    DWORD v6; // ecx
-    DWORD v7; // eax
-    DWORD* v8; // eax
     int v10; // eax
 
-    DWORD CurrPaintType = ChoosePaintScreen[93];
-    char const* PackageName = (char const* )ChoosePaintScreen[1];
+    DWORD CurrPaintType = screen->PaintBrandHash;
+    char const* PackageName = screen->PackageName;
 
     // Read Part Options for the car
     DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
     int CarTypeID = (*(int(__thiscall**)(int))(*(DWORD*)FECarConfig + 4))(FECarConfig);
 
-    DWORD* CategoryNode = (DWORD*)ChoosePaintScreen[22];
+    PaintSelectionThing* CategoryNode = (PaintSelectionThing*)screen->Options.pCurrentNode;
     int CarSlotID = 63; // BASE_PAINT
-    if (CategoryNode) CarSlotID = CategoryNode[18];
+    if (CategoryNode) CarSlotID = CategoryNode->SlotID;
 
     int Min = CarConfigs[CarTypeID].Paint.PaintCustom ? 0 : 1;
     int Curr = GetPaintIDFromType(CurrPaintType);
@@ -823,21 +753,17 @@ void __fastcall ChoosePaintScreen_ScrollPaintTypes(DWORD* ChoosePaintScreen, voi
             break;
         }
 
-        ChoosePaintScreen[93] = PaintGroups[Curr].BrandNameHash;
+        screen->PaintBrandHash = PaintGroups[Curr].BrandNameHash;
     }
 
-    if (ChoosePaintScreen[93] == CurrPaintType)
+    if (screen->PaintBrandHash == CurrPaintType)
         return;
 
-    v4 = ChoosePaintScreen[90];
-    if (v4)
-    {
-        v5 = *(DWORD**)(v4 + 16);
-        if (v5)
-            FEngSetScript_Obj(v5, "Unhighlight", 1);
-    }
-    ChoosePaintScreen_BuildPaintList(ChoosePaintScreen, EDX_Unused);
-    if ((DWORD*)ChoosePaintScreen[86] == ChoosePaintScreen + 86)
+    if (screen->Highlighted && screen->Highlighted->pSwatch)
+        FEngSetScript_Obj((DWORD*)screen->Highlighted->pSwatch, "Unhighlight", 1);
+
+    ChoosePaintScreen_BuildPaintList(screen, EDX_Unused);
+    if (screen->PaintDatums.IsEmpty())
     {
         FEngSetInvisible_Pkg(PackageName, CT_bStringHash("U2_PAINT_HIGHLIGHT"));
         FEngSetScript_Pkg(PackageName, CT_bStringHash("LOCK_MASTER_2"), "SHOW", 1);
@@ -850,50 +776,36 @@ void __fastcall ChoosePaintScreen_ScrollPaintTypes(DWORD* ChoosePaintScreen, voi
     FEngSetScript_Pkg(PackageName, CT_bStringHash("LOCK_MASTER_2"), "HIDE", 1);
     if (*(int*)0x850078 == 1)
         FEngSetVisible_Pkg(PackageName, CT_bStringHash("CASH"));
-    v6 = ChoosePaintScreen[90];
-    if (!v6 || (v7 = ChoosePaintScreen[22]) == 0)
+    if (!screen->Highlighted || !CategoryNode)
     {
     RefreshHeader:
-        (*(void(__thiscall**)(DWORD*))(*ChoosePaintScreen + 16))(ChoosePaintScreen);
+        MenuScreen_RefreshHeader(screen);
         return;
     }
     CarCustomizeManager_PreviewPaintPart(
         (DWORD*)gCarCustomizeManager,
-        *(DWORD*)(v7 + 72),
-        *(DWORD**)(v6 + 8));
-    v8 = *(DWORD**)(ChoosePaintScreen[90] + 16);
-    if (v8)
-        FEngSetScript_Obj(v8, "Highlight", 1);
+        CategoryNode->SlotID,
+        (DWORD*)screen->Highlighted->ThePart);
+    if (screen->Highlighted->pSwatch)
+        FEngSetScript_Obj((DWORD*)screen->Highlighted->pSwatch, "Highlight", 1);
     v10 = PlayerCareerState_GetCarPartCost_Game(
         (DWORD*)ThePlayerCareer,
-        *(DWORD*)(ChoosePaintScreen[22] + 72),
-        *(DWORD**)(ChoosePaintScreen[90] + 8));
+        CategoryNode->SlotID,
+        (DWORD*)screen->Highlighted->ThePart);
     FEPrintf_ObjName(PackageName, "CASH", "%$d", v10);
-    (*(void(__thiscall**)(DWORD*))(*ChoosePaintScreen + 16))(ChoosePaintScreen);
+    MenuScreen_RefreshHeader(screen);
 }
 
-void __fastcall ChoosePaintScreen_RefreshHeader(DWORD* ChoosePaintScreen, void* EDX_Unused)
+void __fastcall ChoosePaintScreen_RefreshHeader(ChoosePaintScreen* screen, void* EDX_Unused)
 {
-    DWORD* CategoryNode; // eax MAPDST
     DWORD hsh; // eax MAPDST
     DWORD CarSlotID; // ecx
-    DWORD* Highlight; // eax
-    float newx; // [esp+0h] [ebp-18h]
-    float newy; // [esp+4h] [ebp-14h]
-    float y; // [esp+Ch] [ebp-Ch] BYREF
-    float x; // [esp+10h] [ebp-8h] BYREF
-    //float v12; // [esp+14h] [ebp-4h] BYREF
 
-    CategoryNode = (DWORD*)ChoosePaintScreen[22];
-    if (CategoryNode)
-        hsh = CategoryNode[11];
-    else
-        hsh = 0;
-    FEngSetLanguageHash_obj((DWORD*)ChoosePaintScreen[77], hsh);
-    CategoryNode = (DWORD*)ChoosePaintScreen[22];
+    PaintSelectionThing* CategoryNode = (PaintSelectionThing*)screen->Options.pCurrentNode;
+    FEngSetLanguageHash_obj((DWORD*)screen->pOptionName, CategoryNode ? CategoryNode->NameHash : 0);
     CarSlotID = 169;                              // MISC
     if (CategoryNode)
-        CarSlotID = CategoryNode[18];
+        CarSlotID = CategoryNode->SlotID;
 
     int State = *(DWORD*)__PaintMenuState;
 
@@ -904,47 +816,38 @@ void __fastcall ChoosePaintScreen_RefreshHeader(DWORD* ChoosePaintScreen, void* 
 
     if (GetNumAvailablePaintIDFromType(Min, CarSlotID) > 1)
     {
-        FEngSetVisible_Pkg((char*)ChoosePaintScreen[1], CT_bStringHash("LTRIGGER_ICON")); // LTRIGGER_ICON
-        FEngSetVisible_Pkg((char*)ChoosePaintScreen[1], CT_bStringHash("RTRIGGER_ICON")); // RTRIGGER_ICON
+        FEngSetVisible_Pkg(screen->PackageName, CT_bStringHash("LTRIGGER_ICON")); // LTRIGGER_ICON
+        FEngSetVisible_Pkg(screen->PackageName, CT_bStringHash("RTRIGGER_ICON")); // RTRIGGER_ICON
     }
     else
     {
         
-        FEngSetInvisible_Pkg((const char*)ChoosePaintScreen[1], CT_bStringHash("LTRIGGER_ICON")); // LTRIGGER_ICON
-        FEngSetInvisible_Pkg((const char*)ChoosePaintScreen[1], CT_bStringHash("RTRIGGER_ICON")); // RTRIGGER_ICON
+        FEngSetInvisible_Pkg(screen->PackageName, CT_bStringHash("LTRIGGER_ICON")); // LTRIGGER_ICON
+        FEngSetInvisible_Pkg(screen->PackageName, CT_bStringHash("RTRIGGER_ICON")); // RTRIGGER_ICON
     }
     
-    //if (State == 1) FEngSetInvisible_Pkg((const char*)ChoosePaintScreen[1], 0x31A9C0A); // PAINTTYPEGROUP
-    //hsh = bStringHash2("_PAINT", ChoosePaintScreen[93]);
-    hsh = GetPaintBrandNameHashFromType(ChoosePaintScreen[93]);
-    FEngPrintf((DWORD*)ChoosePaintScreen[91], "");
-    FEngSetLanguageHash_obj((DWORD*)ChoosePaintScreen[91], hsh);
+    //if (State == 1) FEngSetInvisible_Pkg(screen->PackageName, 0x31A9C0A); // PAINTTYPEGROUP
+    //hsh = bStringHash2("_PAINT", screen->PaintBrandHash);
+    hsh = GetPaintBrandNameHashFromType(screen->PaintBrandHash);
+    FEngPrintf((DWORD*)screen->pPaintText, "");
+    FEngSetLanguageHash_obj((DWORD*)screen->pPaintText, hsh);
 
-    Highlight = (DWORD*)ChoosePaintScreen[90];
-    if (Highlight)
-    {
-        FEngGetCenter((DWORD*)Highlight[4], &x, &y);
-        //FEngGetCenter((DWORD*)Highlight[4], &x, &v12);
-        newy = y + *((float*)ChoosePaintScreen + 97);
-        newx = x + *((float*)ChoosePaintScreen + 96);
-        FEngSetCenter(*((DWORD**)ChoosePaintScreen + 92), newx, newy);
-    }
+    if (screen->Highlighted)
+        ChoosePaintScreen_MoveHighlight(screen, screen->Highlighted);
 }
 
-void __fastcall ChoosePaintScreen_ScrollVertically(DWORD* ChoosePaintScreen, void* EDX_Unused, unsigned int MessageHash)
+void __fastcall ChoosePaintScreen_ScrollVertically(ChoosePaintScreen* screen, void* EDX_Unused, unsigned int MessageHash)
 {
     int CurrHighlightID; // ecx
-    int NumHorDatums = ChoosePaintScreen[94]; // ebx MAPDST
-    int NumDatums = ChoosePaintScreen[95]; // edi
+    int NumHorDatums = screen->NumHorDatums; // ebx MAPDST
+    int NumDatums = screen->NumDatums; // edi
     int NewHighlightID; // eax
-    DWORD* Node; // eax
+    bNode* Node; // eax
 
-    DWORD* PaintDatumList = (DWORD*)(ChoosePaintScreen + 86);
-
-    if ((DWORD*)ChoosePaintScreen[86] != ChoosePaintScreen + 86
+    if (!screen->PaintDatums.IsEmpty()
         && NumDatums > NumHorDatums)
     {
-        CurrHighlightID = bList_TraversebList(ChoosePaintScreen + 86, (DWORD*)ChoosePaintScreen[90]) - 1;
+        CurrHighlightID = screen->PaintDatums.TraversebList(screen->Highlighted) - 1;
 
         switch (MessageHash)
         {
@@ -974,93 +877,79 @@ void __fastcall ChoosePaintScreen_ScrollVertically(DWORD* ChoosePaintScreen, voi
         }
 
         // Scroll paint datum list to ensure new selection is visible
-        ChoosePaintScreen_RedrawSwatches(ChoosePaintScreen, EDX_Unused, NewHighlightID);
+        ChoosePaintScreen_RedrawSwatches(screen, EDX_Unused, NewHighlightID);
 
-        Node = bList_GetNode(PaintDatumList, NewHighlightID/* - DatumOffset*/);
-    
+        Node = screen->PaintDatums.GetNode(NewHighlightID/* - DatumOffset*/);
+
         if (Node)
-            ChoosePaintScreen[90] = (DWORD)Node;
+            screen->Highlighted = (PaintDatum*)Node;
     }
 }
 
-void __fastcall ChoosePaintScreen_ScrollPaints(DWORD* ChoosePaintScreen, void* EDX_Unused, unsigned int MessageHash)
+void __fastcall ChoosePaintScreen_ScrollPaints(ChoosePaintScreen* screen, void* EDX_Unused, unsigned int MessageHash)
 {
-    DWORD* CurrHighlight; // edi
-    DWORD* NewHighlight; // eax
-    DWORD* FEObj; // eax
-    const char* pkg; // esi
-    int CarPartCost; // eax
-    float x; // [esp+0h] [ebp-10h]
-    float y; // [esp+4h] [ebp-Ch]
-
-    if ((DWORD*)ChoosePaintScreen[86] != ChoosePaintScreen + 86)
+    if (!screen->PaintDatums.IsEmpty())
     {
-        CurrHighlight = (DWORD*)ChoosePaintScreen[90];
+        PaintDatum* CurrHighlight = screen->Highlighted;
 
         if (MessageHash == 0x9120409E || MessageHash == 0xB5971BF1)
         {
-            ChoosePaintScreen_ScrollHorizontally(ChoosePaintScreen, MessageHash);
+            ChoosePaintScreen_ScrollHorizontally(screen, MessageHash);
         }
         else if (MessageHash == 0x72619778 || MessageHash == 0x911C0A4B)
         {
-            ChoosePaintScreen_ScrollVertically(ChoosePaintScreen, EDX_Unused, MessageHash);
+            ChoosePaintScreen_ScrollVertically(screen, EDX_Unused, MessageHash);
         }
 
-        NewHighlight = (DWORD*)ChoosePaintScreen[90];
+        PaintDatum* NewHighlight = screen->Highlighted;
 
         if (NewHighlight)
         {
             if (NewHighlight != CurrHighlight)
             {
-                FEObj = (DWORD*)CurrHighlight[4];
-                if (FEObj) FEngSetScript_Obj(FEObj, "Unhighlight", 1);
-
-                FEObj = (DWORD*)NewHighlight[4];
-                if (FEObj) FEngSetScript_Obj(FEObj, "Highlight", 1);
+                if (CurrHighlight->pSwatch) FEngSetScript_Obj((DWORD*)CurrHighlight->pSwatch, "Unhighlight", 1);
+                if (NewHighlight->pSwatch) FEngSetScript_Obj((DWORD*)NewHighlight->pSwatch, "Highlight", 1);
             }
-            
-            if (ChoosePaintScreen[22])
+
+            PaintSelectionThing* category = (PaintSelectionThing*)screen->Options.pCurrentNode;
+            if (category)
             {
-                CarCustomizeManager_PreviewPaintPart((DWORD*)gCarCustomizeManager, *(DWORD*)(ChoosePaintScreen[22] + 72), (DWORD*)NewHighlight[2]);
-                FEngGetCenter((DWORD*)NewHighlight[4], &x, &y);
-                y = y + *((float*)ChoosePaintScreen + 97);
-                x = x + *((float*)ChoosePaintScreen + 96);
-                FEngSetCenter(*((DWORD**)ChoosePaintScreen + 92), x, y);
-                pkg = (const char*)ChoosePaintScreen[1];
-                CarPartCost = PlayerCareerState_GetCarPartCost_Game((DWORD*)ThePlayerCareer, *(DWORD*)(ChoosePaintScreen[22] + 72), (DWORD*)NewHighlight[2]);
-                FEPrintf_ObjName(pkg, "Cash", "%$d", CarPartCost);
+                CarCustomizeManager_PreviewPaintPart((DWORD*)gCarCustomizeManager, category->SlotID, (DWORD*)NewHighlight->ThePart);
+                ChoosePaintScreen_MoveHighlight(screen, NewHighlight);
+                int CarPartCost = PlayerCareerState_GetCarPartCost_Game((DWORD*)ThePlayerCareer, category->SlotID, (DWORD*)NewHighlight->ThePart);
+                FEPrintf_ObjName(screen->PackageName, "Cash", "%$d", CarPartCost);
             }
             /*
-            char const* name = GetLocalizedString(GetPaintBrandNameHashFromType(ChoosePaintScreen[93]));
-            int CurrHighlightID = bList_TraversebList(ChoosePaintScreen + 86, (DWORD*)ChoosePaintScreen[90]);
-            FEngPrintf((DWORD*)ChoosePaintScreen[91], "%s^%d/%d", name, CurrHighlightID, ChoosePaintScreen[95]); // fix "capa del palvo"*/
+            char const* name = GetLocalizedString(GetPaintBrandNameHashFromType(screen->PaintBrandHash));
+            int CurrHighlightID = screen->PaintDatums.TraversebList(screen->Highlighted);
+            FEngPrintf((DWORD*)screen->pPaintText, "%s^%d/%d", name, CurrHighlightID, screen->NumDatums); // fix "capa del palvo"*/
         }
     }
 }
 
-void __fastcall ChoosePaintScreen_StartBrowsingPaints(DWORD* ChoosePaintScreen, void* EDX_Unused)
+void __fastcall ChoosePaintScreen_StartBrowsingPaints(ChoosePaintScreen* screen, void* EDX_Unused)
 {
-    ChoosePaintScreen_StartBrowsingPaints_Game(ChoosePaintScreen);
+    ChoosePaintScreen_StartBrowsingPaints_Game(screen);
 
     // Do custom animations
-    if ((DWORD*)ChoosePaintScreen[86] != ChoosePaintScreen + 86)
+    if (!screen->PaintDatums.IsEmpty())
     {
-        DWORD* CategoryNode = (DWORD*)ChoosePaintScreen[22];
-        if (CategoryNode)
+        PaintSelectionThing* category = (PaintSelectionThing*)screen->Options.pCurrentNode;
+        if (category)
         {
-            GetAndDoFEPartAnim(CategoryNode[18], 1, 1.0f);
+            GetAndDoFEPartAnim(category->SlotID, 1, 1.0f);
         }
     }
 }
 
-void __fastcall ChoosePaintScreen_StopBrowsingPaints(DWORD* ChoosePaintScreen, void* EDX_Unused, bool ass)
+void __fastcall ChoosePaintScreen_StopBrowsingPaints(ChoosePaintScreen* screen, void* EDX_Unused, bool ass)
 {
-    ChoosePaintScreen_StopBrowsingPaints_Game(ChoosePaintScreen, ass);
+    ChoosePaintScreen_StopBrowsingPaints_Game(screen, ass);
 
     // Do custom animations
-    DWORD* CategoryNode = (DWORD*)ChoosePaintScreen[22];
-    if (CategoryNode)
+    PaintSelectionThing* category = (PaintSelectionThing*)screen->Options.pCurrentNode;
+    if (category)
     {
-        GetAndDoFEPartAnim(CategoryNode[18], 0, 1.0f);
+        GetAndDoFEPartAnim(category->SlotID, 0, 1.0f);
     }
 }

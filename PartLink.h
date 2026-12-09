@@ -165,7 +165,7 @@ void PartLink_Resolve(DWORD* RideInfo)
 	memset(PartLinkSwapTarget, 0, sizeof(PartLinkSwapTarget));
 
 	DWORD* WideBodyPart = (DWORD*)RideInfo[356 + CARSLOTID_WIDE_BODY];
-	bool HasWidebody = WideBodyPart && ((*((BYTE*)WideBodyPart + 5) & 0xE0) != 0);
+	bool HasWidebody = WideBodyPart && ((((CarPart*)WideBodyPart)->GroupNumber_UpgradeLevel & 0xE0) != 0);
 
 	for (int slot = CARSLOTID_MODEL_FIRST; slot <= CARSLOTID_MODEL_LAST; slot++)
 	{
@@ -294,7 +294,7 @@ bool PartLink_IsSlotHidden(int CarSlotID)
 // Parts that only ever arrive by being pulled in, never by being picked. Generalises a rule the
 // game hardcodes one line below where this is called:
 //
-//     && (CarSlotID != 9 || (*((BYTE*)TheCarPart + 5) & 0x1F) != 5)    "hood style 5 is never listed"
+//     && (CarSlotID != 9 || (((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1F) != 5)    "hood style 5 is never listed"
 //
 // Widebody doors already behave this way: <CAR>_KITW%02d_DOOR_LEFT is in no category and exists
 // only because the widebody part drags it in.

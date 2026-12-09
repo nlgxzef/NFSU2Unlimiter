@@ -7,61 +7,55 @@ char RimBrandName[64];
 #define dword_838970 *(DWORD*)0x838970
 #define _RimsCategory_vtbl 0x79BE44
 
-void __fastcall ChooseRimBrand_AddSameAsRimCategory(DWORD* ChooseRimBrand, void* EDX_Unused, DWORD brand, DWORD icon, DWORD text)
+void __fastcall ChooseRimBrand_AddSameAsRimCategory(ChooseRimBrand* screen, void* EDX_Unused, DWORD brand, DWORD icon, DWORD text)
 {
-    DWORD* CRBP = (DWORD*)j__malloc(0x54);
+    // A RimsCategory the way ChooseRimBrand::AddRimCategory builds one, without the rims list
+    RimsCategory* option = (RimsCategory*)j__malloc(sizeof(RimsCategory));
 
-    if (CRBP)
+    if (option)
     {
-        CRBP[18] = brand;
-        CRBP[11] = text;
-        CRBP[3] = icon;
-        CRBP[4] = 0;
-        CRBP[5] = 0;
-        CRBP[6] = 0;
-        *((BYTE*)CRBP + 32) = 0;
-        *((BYTE*)CRBP + 33) = 1;
-        *((BYTE*)CRBP + 34) = 0;
-        *((BYTE*)CRBP + 35) = 0;
-        
-        CRBP[12] = 0;
-        CRBP[13] = 1065353216;
-        CRBP[14] = 1065353216;
-        CRBP[15] = 1065353216;
-        CRBP[16] = 1065353216;
-        *((BYTE*)CRBP + 68) = 1;
-        *((BYTE*)CRBP + 69) = 0;
-        *CRBP = (DWORD)_RimsCategory_vtbl;
-        CRBP[19] = (DWORD)&CRBP[19];
-        CRBP[20] = (DWORD)&CRBP[19];
-        
+        option->vtbl = (void*)_RimsCategory_vtbl;
+        option->Item = icon;
+        option->FEngObject = nullptr;
+        option->XPos = 0.0f;
+        option->YPos = 0.0f;
+        option->IsGreyOut = false;
+        option->IsFlashable = true;
+        option->Locked = false;
+        option->field_23 = false;
+        option->NameHash = text;
+        option->DescHash = 0;
+        option->fScaleToPcnt = 1.0f;
+        option->fScaleStartSecs = 1.0f;
+        option->fScaleDurSecs = 1.0f;
+        option->fScaleAtStart = 1.0f;
+        option->bAnimComplete = true;
+        option->bReactImmediately = false;
+        option->RimBrand = brand;
+        option->RimsList.InitList();
     }
-    else
+
+    FEObject* icn = IconPanel_AddOption(&screen->Options, option);
+    if (icn && icn->Handle != icon)
     {
-        CRBP = 0;
-    }
-    
-    DWORD* icn = (*(DWORD*(__thiscall**)(DWORD*, DWORD*))(*((DWORD*)ChooseRimBrand + 19) + 8))(ChooseRimBrand + 19, CRBP); // IconScroller_AddOption
-    if (icn && icn[9] != icon)
-    {
-        icn[9] = icon;
-        icn[7] |= 0x400000u;
+        icn->Handle = icon;
+        icn->Flags |= 0x400000u;
     }
 }
 
-void __fastcall ChooseRimBrand_Setup(DWORD* ChooseRimBrand, void* EDX_Unused)
+void __fastcall ChooseRimBrand_Setup(ChooseRimBrand* screen, void* EDX_Unused)
 {
     // Read Part Options for the car
     DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
     int CarTypeID = (*(int(__thiscall**)(int))(*(DWORD*)FECarConfig + 4))(FECarConfig);
     
-    char const* ChooseRimBrandPackage = (char const*)ChooseRimBrand[1];
+    char const* ChooseRimBrandPackage = screen->PackageName;
 
     // Add stock
-    ChooseRimBrand_AddRimCategory(ChooseRimBrand, CT_bStringHash("STOCK"), CT_bStringHash("VISUAL_RIMS_BRAND_STOCK"), CT_bStringHash("RIMS_BRAND_STOCK"));// STOCK
+    ChooseRimBrand_AddRimCategory(screen, CT_bStringHash("STOCK"), CT_bStringHash("VISUAL_RIMS_BRAND_STOCK"), CT_bStringHash("RIMS_BRAND_STOCK"));// STOCK
 
-    CarPart* Part = (CarPart*)RideInfo_GetPart((DWORD*)gTheRideInfo, RimsToCustomize == -1 ? CARSLOTID_REAR_WHEEL : CARSLOTID_FRONT_WHEEL);
-    CarPart* OtherPart = (CarPart*)RideInfo_GetPart((DWORD*)gTheRideInfo, RimsToCustomize == -1 ? CARSLOTID_FRONT_WHEEL : CARSLOTID_REAR_WHEEL);
+    CarPart* Part = (CarPart*)RideInfo_GetPart((RideInfo*)gTheRideInfo, RimsToCustomize == -1 ? CARSLOTID_REAR_WHEEL : CARSLOTID_FRONT_WHEEL);
+    CarPart* OtherPart = (CarPart*)RideInfo_GetPart((RideInfo*)gTheRideInfo, RimsToCustomize == -1 ? CARSLOTID_FRONT_WHEEL : CARSLOTID_REAR_WHEEL);
     CarPart* StockPart = (CarPart*)CarCustomizeManager_GetStockCarPart_Game((DWORD*)gCarCustomizeManager, RimsToCustomize == -1 ? CARSLOTID_REAR_WHEEL : CARSLOTID_FRONT_WHEEL);
 
     // Add same as front/rear
@@ -70,10 +64,10 @@ void __fastcall ChooseRimBrand_Setup(DWORD* ChooseRimBrand, void* EDX_Unused)
         switch (RimsToCustomize)
         {
         case -1:
-            ChooseRimBrand_AddSameAsRimCategory(ChooseRimBrand, EDX_Unused, CT_bStringHash("SAME_AS_FRONT"), CT_bStringHash("VISUAL_RIMS_BRAND_STOCK"), CT_bStringHash("RIMS_BRAND_SAME_AS_FRONT")); // Same as front
+            ChooseRimBrand_AddSameAsRimCategory(screen, EDX_Unused, CT_bStringHash("SAME_AS_FRONT"), CT_bStringHash("VISUAL_RIMS_BRAND_STOCK"), CT_bStringHash("RIMS_BRAND_SAME_AS_FRONT")); // Same as front
             break;
         case 1:
-            ChooseRimBrand_AddSameAsRimCategory(ChooseRimBrand, EDX_Unused, CT_bStringHash("SAME_AS_REAR"), CT_bStringHash("VISUAL_RIMS_BRAND_STOCK"), CT_bStringHash("RIMS_BRAND_SAME_AS_REAR")); // Same as rear
+            ChooseRimBrand_AddSameAsRimCategory(screen, EDX_Unused, CT_bStringHash("SAME_AS_REAR"), CT_bStringHash("VISUAL_RIMS_BRAND_STOCK"), CT_bStringHash("RIMS_BRAND_SAME_AS_REAR")); // Same as rear
             break;
         }
     }
@@ -104,7 +98,7 @@ void __fastcall ChooseRimBrand_Setup(DWORD* ChooseRimBrand, void* EDX_Unused)
         }
 
         if (RemoveRimSizeRestrictions || (IsSUV(CarTypeID) && RimBrands[i].AvailableForSUVs) || (!IsSUV(CarTypeID) && RimBrands[i].AvailableForRegularCars))
-        ChooseRimBrand_AddRimCategory(ChooseRimBrand, RimBrands[i].BrandNameHash, RimBrandIconHash, RimBrandNameHash);
+        ChooseRimBrand_AddRimCategory(screen, RimBrands[i].BrandNameHash, RimBrandIconHash, RimBrandNameHash);
     }
 
     // Check installed part
@@ -116,11 +110,11 @@ void __fastcall ChooseRimBrand_Setup(DWORD* ChooseRimBrand, void* EDX_Unused)
 
         if (BrandNameHash)
         {
-            DWORD* TS = (DWORD*)ChooseRimBrand[20];
-            DWORD* TSLast = (DWORD*)ChooseRimBrand + 20;
-            for (int i = 1; i < RimBrandsCount && TS != TSLast; i++, TS = (DWORD*)TS[0])
+            bList& options = screen->Options.Options;
+            bNode* link = options.GetHead();
+            for (int i = 1; i < RimBrandsCount && link != options.EndOfList(); i++, link = link->GetNext())
             {
-                if (TS[17] == BrandNameHash)
+                if (((RimsCategory*)ThumbnailNode::FromLink(link))->RimBrand == BrandNameHash)
                 {
                     LastButton = i; // get number
                     break;
@@ -129,9 +123,9 @@ void __fastcall ChooseRimBrand_Setup(DWORD* ChooseRimBrand, void* EDX_Unused)
         }
     }
 
-    (*(void(__thiscall**)(DWORD*, int))(ChooseRimBrand[19] + 32))(ChooseRimBrand + 19, LastButton); // IconScroller::SetInitialPos
+    IconPanel_SetInitialPos(&screen->Options, LastButton);
 
-    (*(void(__thiscall**)(DWORD*))(*(DWORD*)ChooseRimBrand + 16))(ChooseRimBrand);
+    MenuScreen_RefreshHeader(screen);
 }
 
 int GetRimBrandIDFromHash(DWORD BrandNameHash)
@@ -175,7 +169,7 @@ bool IsRimAvailable(int CarTypeID, DWORD* CarPart, DWORD BrandNameHash)
 
     CarTypeInfo = GetCarTypeInfo(CarTypeID);
 
-    if ((*((BYTE*)CarPart + 5) & 0xE0) != 0 || (BrandNameHash != CT_bStringHash("STOCK")))
+    if ((((::CarPart*)CarPart)->GroupNumber_UpgradeLevel & 0xE0) != 0 || (BrandNameHash != CT_bStringHash("STOCK")))
         IsStock = 0;
 
     DWORD PartBrandNameHash = CarPart_GetAppliedAttributeUParam(CarPart, CT_bStringHash("BRAND_NAME"), 0);
@@ -188,7 +182,7 @@ bool IsRimAvailable(int CarTypeID, DWORD* CarPart, DWORD BrandNameHash)
 
     if (MatchesFilter)
     {
-        RimOuterRadius = *(BYTE*)((BYTE*)CarTypeInfo + 0xDC);
+        RimOuterRadius = (BYTE)((::CarTypeInfo*)CarTypeInfo)->WheelOuterRadius;
         if ((CarPart_GetAppliedAttributeUParam(CarPart, CT_bStringHash("OUTER_RADIUS"), 0) == RimOuterRadius) || (IsNoRimSize(BrandNameHash)) || RemoveRimSizeRestrictions)
         {
             UnlockFilter = CarCustomizeManager_GetPartUnlockFilter();
@@ -199,42 +193,42 @@ bool IsRimAvailable(int CarTypeID, DWORD* CarPart, DWORD BrandNameHash)
     return 0;
 }
 
-void __fastcall ChooseRimBrand_NotificationMessage(DWORD* ChooseRimBrandScreen, void* EDX_Unused, DWORD message, DWORD* fe_obj, DWORD param1, DWORD param2)
+void __fastcall ChooseRimBrand_NotificationMessage(ChooseRimBrand* screen, void* EDX_Unused, DWORD message, DWORD* fe_obj, DWORD param1, DWORD param2)
 {
-    DWORD* CategoryNode = (DWORD*)ChooseRimBrandScreen[22];
+    RimsCategory* category = (RimsCategory*)screen->Options.pCurrentNode;
     DWORD BrandHash = 0;
-    if (CategoryNode) BrandHash = CategoryNode[18];
+    if (category) BrandHash = category->RimBrand;
 
-    CarPart* Part = (CarPart*)RideInfo_GetPart((DWORD*)gTheRideInfo, RimsToCustomize == -1 ? CARSLOTID_REAR_WHEEL : CARSLOTID_FRONT_WHEEL);
-    CarPart* OtherPart = (CarPart*)RideInfo_GetPart((DWORD*)gTheRideInfo, RimsToCustomize == -1 ? CARSLOTID_FRONT_WHEEL : CARSLOTID_REAR_WHEEL);
+    CarPart* Part = (CarPart*)RideInfo_GetPart((RideInfo*)gTheRideInfo, RimsToCustomize == -1 ? CARSLOTID_REAR_WHEEL : CARSLOTID_FRONT_WHEEL);
+    CarPart* OtherPart = (CarPart*)RideInfo_GetPart((RideInfo*)gTheRideInfo, RimsToCustomize == -1 ? CARSLOTID_FRONT_WHEEL : CARSLOTID_REAR_WHEEL);
     CarPart* StockPart = (CarPart*)CarCustomizeManager_GetStockCarPart_Game((DWORD*)gCarCustomizeManager, RimsToCustomize == -1 ? CARSLOTID_REAR_WHEEL : CARSLOTID_FRONT_WHEEL);
 
     switch (message)
     {
     case CT_bStringHash("SAME_AS_FRONT"):
-        IconScrollerMenu_NotificationMessage(ChooseRimBrandScreen, message, fe_obj, param1, param2);
+        IconScrollerMenu_NotificationMessage(screen, message, fe_obj, param1, param2);
         CarCustomizeManager_InstallPart((DWORD*)gCarCustomizeManager, CARSLOTID_REAR_WHEEL, (DWORD*)OtherPart);
-        IconScrollerMenu_StopDim(ChooseRimBrandScreen);
+        IconScrollerMenu_StopDim(screen);
         break;
     case CT_bStringHash("SAME_AS_REAR"):
-        IconScrollerMenu_NotificationMessage(ChooseRimBrandScreen, message, fe_obj, param1, param2);
+        IconScrollerMenu_NotificationMessage(screen, message, fe_obj, param1, param2);
         CarCustomizeManager_InstallPart((DWORD*)gCarCustomizeManager, CARSLOTID_FRONT_WHEEL, (DWORD*)OtherPart);
-        IconScrollerMenu_StopDim(ChooseRimBrandScreen);
+        IconScrollerMenu_StopDim(screen);
         break;
     case CT_bStringHash("BUTTON_PRESSED"):
-        IconScrollerMenu_NotificationMessage(ChooseRimBrandScreen, message, fe_obj, param1, param2);
+        IconScrollerMenu_NotificationMessage(screen, message, fe_obj, param1, param2);
         switch (BrandHash)
         {
         case CT_bStringHash("STOCK"): // Stock
             if (Part == StockPart)
             {
-                DialogInterface_ShowOk((const char*)ChooseRimBrandScreen[1], "", CT_bStringHash("CUSTOMIZE_CONFIRM_PART_ALREADY_INSTALLED"));
+                DialogInterface_ShowOk(screen->PackageName, "", CT_bStringHash("CUSTOMIZE_CONFIRM_PART_ALREADY_INSTALLED"));
                 dword_838970 = 0x34DC1BEC;
             }
             else
             {
                 DialogInterface_ShowTwoButtons(
-                    (const char*)ChooseRimBrandScreen[1],
+                    screen->PackageName,
                     "",
                     CT_bStringHash("YES"),
                     CT_bStringHash("NO"),
@@ -245,18 +239,18 @@ void __fastcall ChooseRimBrand_NotificationMessage(DWORD* ChooseRimBrandScreen, 
                     CT_bStringHash("CUSTOMIZE_CONFIRM_RESET_TO_STOCK"));
                 dword_838970 = 0x1FAB5998;
             }
-            IconScrollerMenu_StartDim(ChooseRimBrandScreen);
+            IconScrollerMenu_StartDim(screen);
             break;
         case CT_bStringHash("SAME_AS_FRONT"): // Rear -> Same as front
             if (Part == OtherPart)
             {
-                DialogInterface_ShowOk((const char*)ChooseRimBrandScreen[1], "", CT_bStringHash("CUSTOMIZE_CONFIRM_PART_ALREADY_INSTALLED"));
+                DialogInterface_ShowOk(screen->PackageName, "", CT_bStringHash("CUSTOMIZE_CONFIRM_PART_ALREADY_INSTALLED"));
                 dword_838970 = 0x34DC1BEC;
             }
             else
             {
                 DialogInterface_ShowTwoButtons(
-                    (const char*)ChooseRimBrandScreen[1],
+                    screen->PackageName,
                     "",
                     CT_bStringHash("YES"),
                     CT_bStringHash("NO"),
@@ -267,18 +261,18 @@ void __fastcall ChooseRimBrand_NotificationMessage(DWORD* ChooseRimBrandScreen, 
                     CT_bStringHash("CUSTOMIZE_CONFIRM_SAME_AS_FRONT"));
                 dword_838970 = 0x1FAB5998;
             }
-            IconScrollerMenu_StartDim(ChooseRimBrandScreen);
+            IconScrollerMenu_StartDim(screen);
             break;
         case CT_bStringHash("SAME_AS_REAR"): // Front -> Same as rear
             if (Part == OtherPart)
             {
-                DialogInterface_ShowOk((const char*)ChooseRimBrandScreen[1], "", CT_bStringHash("CUSTOMIZE_CONFIRM_PART_ALREADY_INSTALLED"));
+                DialogInterface_ShowOk(screen->PackageName, "", CT_bStringHash("CUSTOMIZE_CONFIRM_PART_ALREADY_INSTALLED"));
                 dword_838970 = 0x34DC1BEC;
             }
             else
             {
                 DialogInterface_ShowTwoButtons(
-                    (const char*)ChooseRimBrandScreen[1],
+                    screen->PackageName,
                     "",
                     CT_bStringHash("YES"),
                     CT_bStringHash("NO"),
@@ -289,21 +283,21 @@ void __fastcall ChooseRimBrand_NotificationMessage(DWORD* ChooseRimBrandScreen, 
                     CT_bStringHash("CUSTOMIZE_CONFIRM_SAME_AS_REAR"));
                 dword_838970 = 0x1FAB5998;
             }
-            IconScrollerMenu_StartDim(ChooseRimBrandScreen);
+            IconScrollerMenu_StartDim(screen);
             break;
         default:
             //goto vanilla;
-            if (!FEngIsScriptRunning_Pkg((const char*)ChooseRimBrandScreen[1], CT_bStringHash("_EVENT_HANDLER_"), CT_bStringHash("FORWARD"))
-                && !*((BYTE*)CategoryNode + 34))
+            if (!FEngIsScriptRunning_Pkg(screen->PackageName, CT_bStringHash("_EVENT_HANDLER_"), CT_bStringHash("FORWARD"))
+                && !category->Locked)
             {
-                FEngSetScript_Pkg_Hsh((const char*)ChooseRimBrandScreen[1], CT_bStringHash("_EVENT_HANDLER_"), CT_bStringHash("FORWARD"), 1);
+                FEngSetScript_Pkg_Hsh(screen->PackageName, CT_bStringHash("_EVENT_HANDLER_"), CT_bStringHash("FORWARD"), 1);
             }
             break;
         }
         break;
     default:
     vanilla:
-        ChooseRimBrand_NotificationMessage_Game(ChooseRimBrandScreen, message, fe_obj, param1, param2);
+        ChooseRimBrand_NotificationMessage_Game(screen, message, fe_obj, param1, param2);
         break;
     }
 }

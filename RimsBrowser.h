@@ -4,14 +4,14 @@
 
 #define _BrandNameHash 0x839BBC
 
-void __fastcall RimsBrowser_NotificationMessage(DWORD* RimsBrowser, void* EDX_Unused, DWORD MessageHash, DWORD* fe_obj, DWORD param1, DWORD param2)
+void __fastcall RimsBrowser_NotificationMessage(RimsBrowser* browser, void* EDX_Unused, DWORD MessageHash, DWORD* fe_obj, DWORD param1, DWORD param2)
 {
-    RimsBrowser_NotificationMessage_Game(RimsBrowser, MessageHash, fe_obj, param1, param2);
+    RimsBrowser_NotificationMessage_Game(browser, MessageHash, fe_obj, param1, param2);
     if (MessageHash == CT_bStringHash("PAD_LEFT") || MessageHash == CT_bStringHash("PAD_RIGHT"))
-        SetDetailsPaneVisibility((char const*)RimsBrowser[1], 0);
+        SetDetailsPaneVisibility(browser->PackageName, 0);
 }
 
-void __fastcall RimsBrowser_RefreshHeader(DWORD* RimsBrowser, void* EDX_Unused)
+void __fastcall RimsBrowser_RefreshHeader(RimsBrowser* browser, void* EDX_Unused)
 {
     int CurrentNodeIndex; // eax
     DWORD* TheCarPart; // edi MAPDST
@@ -24,9 +24,10 @@ void __fastcall RimsBrowser_RefreshHeader(DWORD* RimsBrowser, void* EDX_Unused)
     int Cost; // eax
     int InnerRadius; // [esp-4h] [ebp-10h]
 
-    CurrentNodeIndex = ThumbnailScroller_GetCurrenNodeIndex(RimsBrowser + 84);
-    FEScrollBar_Update((DWORD*)RimsBrowser + 109, 1, RimsBrowser[132], CurrentNodeIndex);
-    TheCarPart = *(DWORD**)(*(DWORD*)(RimsBrowser[22] + 76) + 8);
+    CurrentNodeIndex = ThumbnailScroller_GetCurrenNodeIndex(&browser->Parts);
+    FEScrollBar_Update(&browser->ScrollBar, 1, browser->NumParts, CurrentNodeIndex);
+    RimsCategory* category = (RimsCategory*)browser->Options.pCurrentNode; // the brand; its first rim names the header
+    TheCarPart = (DWORD*)category->RimsList.GetHead()->ThePart;
     PartName = (const char*)CarPart_GetName(TheCarPart);
 
     if (CarPart_HasAppliedAttribute(TheCarPart, CT_bStringHash("LANGUAGEHASH"))) // LANGUAGEHASH
@@ -39,19 +40,19 @@ void __fastcall RimsBrowser_RefreshHeader(DWORD* RimsBrowser, void* EDX_Unused)
     DWORD BrandNameHash = *(DWORD*)_BrandNameHash;
     if (IsNoBrandName(BrandNameHash))
     {
-        FEngPrintf((DWORD*)RimsBrowser[77], "%s", PartName);
+        FEngPrintf((DWORD*)browser->pOptionName, "%s", PartName);
     }
     else
     {
         BrandName = CarCustomizeManager_GetBrandNameFromHash((DWORD*)gCarCustomizeManager, BrandNameHash);
-        FEngPrintf((DWORD*)RimsBrowser[77], "%s %s", BrandName, PartName);
+        FEngPrintf((DWORD*)browser->pOptionName, "%s %s", BrandName, PartName);
     }
 
-    if ((DWORD*)RimsBrowser[85] != RimsBrowser + 85)
+    if (!browser->Parts.NodeList.IsEmpty())
     {
-        TheCarPart = *(DWORD**)(RimsBrowser[87] + 44);
+        TheCarPart = (DWORD*)((PartNode*)browser->Parts.CurrentNode)->ThePart;
         HasLanguageHash = CarPart_HasAppliedAttribute(TheCarPart, CT_bStringHash("LANGUAGEHASH"));// LANGUAGEHASH
-        RimsBrowserPackage = (const char*)RimsBrowser[1];
+        RimsBrowserPackage = browser->PackageName;
 
         if (HasLanguageHash)
         {
@@ -77,19 +78,19 @@ void __fastcall RimsBrowser_RefreshHeader(DWORD* RimsBrowser, void* EDX_Unused)
         }
     }
 
-    RefreshDetailsPane((char const*)RimsBrowser[1], RimsBrowser + 85, RimsBrowser + 84, (DWORD*)RimsBrowser[87]);
+    RefreshDetailsPane(browser->PackageName, &browser->Parts);
 }
 
-void __fastcall RimsBrowser_StartBrowsingRims(DWORD* RimsBrowser, void* EDX_Unused)
+void __fastcall RimsBrowser_StartBrowsingRims(RimsBrowser* browser, void* EDX_Unused)
 {
-    RimsBrowser_StartBrowsingRims_Game(RimsBrowser);
+    RimsBrowser_StartBrowsingRims_Game(browser);
 
-    SetDetailsPaneVisibility((char const*)RimsBrowser[1], 1);
+    SetDetailsPaneVisibility(browser->PackageName, 1);
 }
 
-void __fastcall RimsBrowser_StopBrowsingRims(DWORD* RimsBrowser, void* EDX_Unused, bool ass)
+void __fastcall RimsBrowser_StopBrowsingRims(RimsBrowser* browser, void* EDX_Unused, bool ass)
 {
-    RimsBrowser_StopBrowsingRims_Game(RimsBrowser, ass);
+    RimsBrowser_StopBrowsingRims_Game(browser, ass);
 
-    SetDetailsPaneVisibility((char const*)RimsBrowser[1], 0);
+    SetDetailsPaneVisibility(browser->PackageName, 0);
 }

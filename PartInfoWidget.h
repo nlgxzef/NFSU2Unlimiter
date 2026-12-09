@@ -3,34 +3,33 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 
-void __fastcall PartInfoWidget_Draw(DWORD* PartInfoWidget, DWORD* EDX_Unused)
+void __fastcall PartInfoWidget_Draw(PartInfoWidget* widget, DWORD* EDX_Unused)
 {
-    PerfPart *ThePart = (PerfPart*)PartInfoWidget[19];
+    PerfPart* ThePart = widget->ThePart;
     
     // Part name
-    FEngSetLanguageHash_obj((DWORD*)PartInfoWidget[11], GetPerfPartNameHash(ThePart));
-    //FEngSetLanguageHash_obj(PartInfoWidget[11], *(DWORD *)(PartInfoWidget[19] + 4));
+    FEngSetLanguageHash_obj((DWORD*)widget->pTitle, GetPerfPartNameHash(ThePart));
 
-    if (PhysicsUpgradeSpecification_IsPerfPartInstalled((BYTE*)0x8395B0, *(DWORD*)PartInfoWidget[19]))
+    if (PhysicsUpgradeSpecification_IsPerfPartInstalled((BYTE*)0x8395B0, ThePart->Index))
     {
-        FEngSetLanguageHash_obj((DWORD*)PartInfoWidget[12], CT_bStringHash("INSTALLED"));
-        FEngSetScript_Obj((DWORD*)PartInfoWidget[12], "Purchased", 1);
+        FEngSetLanguageHash_obj((DWORD*)widget->pData, CT_bStringHash("INSTALLED"));
+        FEngSetScript_Obj((DWORD*)widget->pData, "Purchased", 1);
         return;
     }
     if (*(int*)_FEDatabase == 1)
     {
-        if (CarCustomizeManager_IsPerfPartPurchased((DWORD*)gCarCustomizeManager, PartInfoWidget[19]))
+        if (CarCustomizeManager_IsPerfPartPurchased((DWORD*)gCarCustomizeManager, (int)ThePart))
         {
-            FEngSetLanguageHash_obj((DWORD*)PartInfoWidget[12], CT_bStringHash("OWNED"));
-            FEngSetScript_Obj((DWORD*)PartInfoWidget[12], "Purchased", 1);
+            FEngSetLanguageHash_obj((DWORD*)widget->pData, CT_bStringHash("OWNED"));
+            FEngSetScript_Obj((DWORD*)widget->pData, "Purchased", 1);
             return;
         }
-        FEngSetScript_Obj((DWORD*)PartInfoWidget[12], "Init", 1);
-        FEngPrintf((DWORD*)PartInfoWidget[12], "%$d", *(DWORD*)(PartInfoWidget[19] + 8)); // Cost
+        FEngSetScript_Obj((DWORD*)widget->pData, "Init", 1);
+        FEngPrintf((DWORD*)widget->pData, "%$d", ThePart->Cost); // Cost
     }
     else
     {
-        FEngSetLanguageHash_obj((DWORD*)PartInfoWidget[12], CT_bStringHash("NOT_INSTALLED"));
-        FEngSetScript_Obj((DWORD*)PartInfoWidget[12], "Init", 1);
+        FEngSetLanguageHash_obj((DWORD*)widget->pData, CT_bStringHash("NOT_INSTALLED"));
+        FEngSetScript_Obj((DWORD*)widget->pData, "Init", 1);
     }
 }

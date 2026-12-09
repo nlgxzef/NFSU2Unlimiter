@@ -3,6 +3,30 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 
+struct CarLoader
+{
+	void* pCallback;
+	unsigned int Param;
+	int LoadingMode;
+	int InFrontEndFlag;
+	int TwoPlayerFlag;
+	int LoadingInProgress;
+	float StartLoadingTime;
+	int NumLoadedRideInfos;
+	int NumAllocatedRideInfos;
+	BYTE _pad024[0xC];
+};
+static_assert(sizeof(CarLoader) == 0x30, "CarLoader size");
+static_assert(offsetof(CarLoader, pCallback) == 0x0, "CarLoader::pCallback");
+static_assert(offsetof(CarLoader, Param) == 0x4, "CarLoader::Param");
+static_assert(offsetof(CarLoader, LoadingMode) == 0x8, "CarLoader::LoadingMode");
+static_assert(offsetof(CarLoader, InFrontEndFlag) == 0xC, "CarLoader::InFrontEndFlag");
+static_assert(offsetof(CarLoader, TwoPlayerFlag) == 0x10, "CarLoader::TwoPlayerFlag");
+static_assert(offsetof(CarLoader, LoadingInProgress) == 0x14, "CarLoader::LoadingInProgress");
+static_assert(offsetof(CarLoader, StartLoadingTime) == 0x18, "CarLoader::StartLoadingTime");
+static_assert(offsetof(CarLoader, NumLoadedRideInfos) == 0x1C, "CarLoader::NumLoadedRideInfos");
+static_assert(offsetof(CarLoader, NumAllocatedRideInfos) == 0x20, "CarLoader::NumAllocatedRideInfos");
+
 int(__thiscall* CarLoader_LoadSkinLayers)(DWORD* CarLoader, DWORD* name_hash_table, int max_name_hashes, LoadedSkinLayer** loaded_skin_layer_table, int num_loaded_skin_layers) = (int(__thiscall*)(DWORD*, DWORD*, int, LoadedSkinLayer**, int))0x6108A0;
 int(__thiscall* CarLoader_LoadedSkinLayers)(DWORD* CarLoader, LoadedSkinLayer** loaded_skin_layer_table, int num_loaded_skin_layers) = (int(__thiscall*)(DWORD*, LoadedSkinLayer**, int))0x6108E0;
 int(__thiscall* CarLoader_UnloadSkinLayers)(DWORD* CarLoader, DWORD* name_hash_table, int max_name_hashes, LoadedSkinLayer** loaded_skin_layer_table, int num_loaded_skin_layers) = (int(__thiscall*)(DWORD*, DWORD*, int, LoadedSkinLayer**, int))0x637C10;
@@ -11,7 +35,7 @@ int(__thiscall* CarLoader_UnloadTexturePack)(DWORD* CarLoader, DWORD* loaded_tex
 int(__thiscall* CarLoader_ServiceLoading)(DWORD* CarLoader) = (int(__thiscall*)(DWORD*))0x63B160;
 void(__cdecl* CarLoader_LoadedSkinCallbackBridge)(unsigned int param) = (void(__cdecl*)(unsigned int))0x61CB40;
 
-int __fastcall CarLoader_LoadSkin(DWORD* CarLoader, void* EDX_Unused, LoadedSkin* loaded_skin, int load_perm_layers)
+int __fastcall CarLoader_LoadSkin(CarLoader* loader, void* EDX_Unused, LoadedSkin* loaded_skin, int load_perm_layers)
 {
     int SkinLayers; // esi
     DWORD v5; // eax
@@ -20,22 +44,22 @@ int __fastcall CarLoader_LoadSkin(DWORD* CarLoader, void* EDX_Unused, LoadedSkin
 
     if (load_perm_layers)
     {
-        SkinLayers = CarLoader_LoadSkinLayers(CarLoader, name_hash_table, MaxPermTex, loaded_skin->LoadedSkinLayersPerm, loaded_skin->NumLoadedSkinLayersPerm);
+        SkinLayers = CarLoader_LoadSkinLayers((DWORD*)loader, name_hash_table, MaxPermTex, loaded_skin->LoadedSkinLayersPerm, loaded_skin->NumLoadedSkinLayersPerm);
         loaded_skin->LoadStatePerm = (SkinLayers == 0) + 1;
     }
     else
     {
-        SkinLayers = CarLoader_LoadSkinLayers(CarLoader, name_hash_table, MaxTempTex, loaded_skin->LoadedSkinLayersTemp, loaded_skin->NumLoadedSkinLayersTemp);
+        SkinLayers = CarLoader_LoadSkinLayers((DWORD*)loader, name_hash_table, MaxTempTex, loaded_skin->LoadedSkinLayersTemp, loaded_skin->NumLoadedSkinLayersTemp);
         loaded_skin->LoadStateTemp = (SkinLayers == 0) + 1;
     }
     if (SkinLayers <= 0)
         return 0;
-    if (load_perm_layers || (v5 = CarLoader[2], v5 == 2)) // LoadingMode
+    if (load_perm_layers || (v5 = loader->LoadingMode, v5 == 2))
     {
         memory_pool_num = 4;
         if (eStreamPackLoader_TestLoadStreamingEntry((DWORD*)StreamingTexturePackLoader, name_hash_table, SkinLayers, 4))
         {
-            while (CarLoader_RemoveSomethingFromCarMemoryPool(CarLoader, 1)
+            while (CarLoader_RemoveSomethingFromCarMemoryPool((DWORD*)loader, 1)
                 && eStreamPackLoader_TestLoadStreamingEntry((DWORD*)StreamingTexturePackLoader, name_hash_table, SkinLayers, 4))
                 ;
         }
@@ -44,12 +68,12 @@ int __fastcall CarLoader_LoadSkin(DWORD* CarLoader, void* EDX_Unused, LoadedSkin
     {
         memory_pool_num = v5 == 1;
     }
-    CarLoader[5] = 1;
+    loader->LoadingInProgress = 1;
     eLoadStreamingTexture(name_hash_table, SkinLayers, CarLoader_LoadedSkinCallbackBridge, (int)loaded_skin, memory_pool_num);
     return 1;
 }
 
-int __fastcall CarLoader_UnloadSkinTemporaries(DWORD* CarLoader, void *EDX_Unused, LoadedSkin* loaded_skin, int force_unload)
+int __fastcall CarLoader_UnloadSkinTemporaries(CarLoader* loader, void* EDX_Unused, LoadedSkin* loaded_skin, int force_unload)
 {
     int unloaded_something; // edi
     LoadedSkinLayer** LoadedSkinLayersTemp;
@@ -73,7 +97,7 @@ int __fastcall CarLoader_UnloadSkinTemporaries(DWORD* CarLoader, void *EDX_Unuse
             --NumLoadedSkinLayersTemp;
         } while (NumLoadedSkinLayersTemp);
     }
-    num_name_hashes = CarLoader_UnloadSkinLayers(CarLoader, name_hash_table, MaxTempTex, loaded_skin->LoadedSkinLayersTemp, loaded_skin->NumLoadedSkinLayersTemp);
+    num_name_hashes = CarLoader_UnloadSkinLayers((DWORD*)loader, name_hash_table, MaxTempTex, loaded_skin->LoadedSkinLayersTemp, loaded_skin->NumLoadedSkinLayersTemp);
     loaded_skin->NumLoadedSkinLayersTemp = 0;
     if (num_name_hashes)
     {
@@ -83,15 +107,15 @@ int __fastcall CarLoader_UnloadSkinTemporaries(DWORD* CarLoader, void *EDX_Unuse
     pLoadedVinylsPack = loaded_skin->pLoadedVinylsPack;
     if (pLoadedVinylsPack)
     {
-        --*((WORD*)pLoadedVinylsPack + 40);
-        CarLoader_UnloadTexturePack(CarLoader, loaded_skin->pLoadedVinylsPack);
+        --((LoadedTexturePack*)pLoadedVinylsPack)->NumInstances;
+        CarLoader_UnloadTexturePack((DWORD*)loader, loaded_skin->pLoadedVinylsPack);
         loaded_skin->pLoadedVinylsPack = 0;
         ++unloaded_something;
     }
     return unloaded_something;
 }
 
-int __fastcall CarLoader_UnloadSkinPerms(DWORD *CarLoader, void *EDX_Unused, LoadedSkin* loaded_skin)
+int __fastcall CarLoader_UnloadSkinPerms(CarLoader* loader, void* EDX_Unused, LoadedSkin* loaded_skin)
 {
     LoadedSkinLayer** LoadedSkinLayersPerm;
     int NumLoadedSkinLayersPerm; // edi
@@ -110,7 +134,7 @@ int __fastcall CarLoader_UnloadSkinPerms(DWORD *CarLoader, void *EDX_Unused, Loa
             --NumLoadedSkinLayersPerm;
         } while (NumLoadedSkinLayersPerm);
     }
-    num_name_hashes = CarLoader_UnloadSkinLayers(CarLoader, name_hash_table, MaxPermTex, loaded_skin->LoadedSkinLayersPerm, loaded_skin->NumLoadedSkinLayersPerm);
+    num_name_hashes = CarLoader_UnloadSkinLayers((DWORD*)loader, name_hash_table, MaxPermTex, loaded_skin->LoadedSkinLayersPerm, loaded_skin->NumLoadedSkinLayersPerm);
     if (!num_name_hashes)
         return 0;
     eUnloadStreamingTexture(name_hash_table, num_name_hashes);
@@ -118,18 +142,18 @@ int __fastcall CarLoader_UnloadSkinPerms(DWORD *CarLoader, void *EDX_Unused, Loa
     return 1;
 }
 
-void __fastcall CarLoader_LoadedSkinCallback(DWORD* CarLoader, void *EDX_Unused, LoadedSkin* loaded_skin)
+void __fastcall CarLoader_LoadedSkinCallback(CarLoader* loader, void* EDX_Unused, LoadedSkin* loaded_skin)
 {
     if (loaded_skin->LoadStatePerm == 1)
     {
         loaded_skin->LoadStatePerm = 2;
-        CarLoader_LoadedSkinLayers(CarLoader, loaded_skin->LoadedSkinLayersPerm, loaded_skin->NumLoadedSkinLayersPerm);
+        CarLoader_LoadedSkinLayers((DWORD*)loader, loaded_skin->LoadedSkinLayersPerm, loaded_skin->NumLoadedSkinLayersPerm);
     }
     if (loaded_skin->LoadStateTemp == 1)
     {
         loaded_skin->LoadStateTemp = 2;
-        CarLoader_LoadedSkinLayers(CarLoader, loaded_skin->LoadedSkinLayersTemp, loaded_skin->NumLoadedSkinLayersTemp);
+        CarLoader_LoadedSkinLayers((DWORD*)loader, loaded_skin->LoadedSkinLayersTemp, loaded_skin->NumLoadedSkinLayersTemp);
     }
-    CarLoader[5] = 0;
-    CarLoader_ServiceLoading(CarLoader);
+    loader->LoadingInProgress = 0;
+    CarLoader_ServiceLoading((DWORD*)loader);
 }

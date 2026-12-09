@@ -3,16 +3,29 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 
+struct CustomizationScreenManager
+{
+	void* vtbl;
+	bTList<bPNode> Screens;
+	bPNode* CurrentScreen;
+};
+static_assert(sizeof(CustomizationScreenManager) == 0x10, "CustomizationScreenManager size");
+static_assert(offsetof(CustomizationScreenManager, vtbl) == 0x0, "CustomizationScreenManager::vtbl");
+static_assert(offsetof(CustomizationScreenManager, Screens) == 0x4, "CustomizationScreenManager::Screens");
+static_assert(offsetof(CustomizationScreenManager, CurrentScreen) == 0xC, "CustomizationScreenManager::CurrentScreen");
+
 #define dword_83898C *(DWORD*)0x83898C
 #define dword_838990 *(DWORD*)0x838990
 #define dword_838998 *(DWORD*)0x838998
 #define dword_8389A0 *(DWORD*)0x8389A0
 
-char const* __fastcall CustomizationScreenManager_CalcPrevScreen(DWORD* CustomizationScreenManager)
+char const* __fastcall CustomizationScreenManager_CalcPrevScreen(CustomizationScreenManager* manager)
 {
+    char const* CurrentScreen = (char const*)manager->CurrentScreen->Object;
+
     char const* result; // eax
 
-    if (!bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_CHOOSE_CUSTOMIZE_CATEGORY))
+    if (!bStrICmp(CurrentScreen, *(char const**)_gCC_CHOOSE_CUSTOMIZE_CATEGORY))
     {
         switch (dword_83898C)
         {
@@ -31,13 +44,13 @@ char const* __fastcall CustomizationScreenManager_CalcPrevScreen(DWORD* Customiz
         }
         return result;
     }
-    if (!bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_CHOOSE_PERF_CATEGORY))
+    if (!bStrICmp(CurrentScreen, *(char const**)_gCC_CHOOSE_PERF_CATEGORY))
         return *(char const**)_gCC_CHOOSE_CUSTOMIZE_CATEGORY;
-    if (!bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_CHOOSE_PERF_PACKAGE))
+    if (!bStrICmp(CurrentScreen, *(char const**)_gCC_CHOOSE_PERF_PACKAGE))
         return *(char const**)_gCC_CHOOSE_PERF_CATEGORY;
-    if (!bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_BUY_PERF_PARTS))
+    if (!bStrICmp(CurrentScreen, *(char const**)_gCC_BUY_PERF_PARTS))
         return *(char const**)_gCC_CHOOSE_PERF_PACKAGE;
-    if (!bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_GENERIC_PARTS_BROWSER))
+    if (!bStrICmp(CurrentScreen, *(char const**)_gCC_GENERIC_PARTS_BROWSER))
     {
         if (dword_838990 != 2)
             return dword_83898C != 0 ? *(char const**)_gCC_CHOOSE_CUSTOMIZE_CATEGORY : 0;
@@ -45,9 +58,9 @@ char const* __fastcall CustomizationScreenManager_CalcPrevScreen(DWORD* Customiz
             return *(char const**)_gCC_CHOOSE_VINYL_LAYER;
         return *(char const**)_gCC_CHOOSE_PAINT_CATEGORY;
     }
-    if (bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_CHOOSE_PAINT_CATEGORY))
+    if (bStrICmp(CurrentScreen, *(char const**)_gCC_CHOOSE_PAINT_CATEGORY))
     {
-        if (!bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_CHOOSE_ICE_CATEGORY))
+        if (!bStrICmp(CurrentScreen, *(char const**)_gCC_CHOOSE_ICE_CATEGORY))
         {
         LABEL_34:
             switch (dword_838998)
@@ -76,22 +89,22 @@ char const* __fastcall CustomizationScreenManager_CalcPrevScreen(DWORD* Customiz
             }
             return result;
         }
-        if (bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_PAINT_BROWSER))
+        if (bStrICmp(CurrentScreen, *(char const**)_gCC_PAINT_BROWSER))
         {
-            if (!bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_CHOOSE_VINYL_LAYER)
-                || !bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_DECALS_MAIN))
+            if (!bStrICmp(CurrentScreen, *(char const**)_gCC_CHOOSE_VINYL_LAYER)
+                || !bStrICmp(CurrentScreen, *(char const**)_gCC_DECALS_MAIN))
             {
                 return *(char const**)_gCC_CHOOSE_PAINT_CATEGORY;
             }
-            if (!bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_ONLINE_CAR_LOT))
+            if (!bStrICmp(CurrentScreen, *(char const**)_gCC_ONLINE_CAR_LOT))
                 return *(char const**)_gCC_CHOOSE_CUSTOMIZE_CATEGORY;
-            if (bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_NEON_MAIN))
+            if (bStrICmp(CurrentScreen, *(char const**)_gCC_NEON_MAIN))
             {
-                if (!bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_CHOOSE_RIM_BRAND))
+                if (!bStrICmp(CurrentScreen, *(char const**)_gCC_CHOOSE_RIM_BRAND))
                     return *(char const**)_gCC_GENERIC_PARTS_BROWSER;
-                if (!bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_RIMS_BROWSER))
+                if (!bStrICmp(CurrentScreen, *(char const**)_gCC_RIMS_BROWSER))
                     return *(char const**)_gCC_CHOOSE_RIM_BRAND;
-                if (bStrICmp(*(const char**)(CustomizationScreenManager[3] + 8), *(char const**)_gCC_CHOOSE_SPINNERS))
+                if (bStrICmp(CurrentScreen, *(char const**)_gCC_CHOOSE_SPINNERS))
                     return "";
                 dword_838998 = 0;
                 return *(char const**)_gCC_CHOOSE_ICE_CATEGORY;

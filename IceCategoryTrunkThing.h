@@ -5,10 +5,10 @@
 
 #define IceCategoryTrunkThing_vTable 0x79BE54
 
-void __fastcall IceCategoryTrunkThing_Create(DWORD* IceCategoryTrunkThing, void *EDX_Unused, DWORD TextureHash, DWORD StringHash)
+void __fastcall IceCategoryTrunkThing_Create(IceCategoryTrunkThing* option, void *EDX_Unused, DWORD TextureHash, DWORD StringHash)
 {
 	IceSelectionThing_Create(
-		IceCategoryTrunkThing,
+		option,
 		CARSLOTID_TRUNK_AUDIO, 
 		TextureHash,
 		StringHash,
@@ -16,10 +16,10 @@ void __fastcall IceCategoryTrunkThing_Create(DWORD* IceCategoryTrunkThing, void 
 		0,
 		0);
 
-	IceCategoryTrunkThing[0] = IceCategoryTrunkThing_vTable;
-	IceCategoryTrunkThing[23] = -1;
-	((BYTE*)IceCategoryTrunkThing)[34] = IceCategoryIsLocked(CARSLOTID_TRUNK_AUDIO);
-	((BYTE*)IceCategoryTrunkThing)[35] = 1;
+	option->vtbl = (void*)IceCategoryTrunkThing_vTable;
+	option->IceCategory = -1;
+	option->Locked = IceCategoryIsLocked(CARSLOTID_TRUNK_AUDIO);
+	option->field_23 = 1;
 }
 
 char const* IceMainPackageName = 0;

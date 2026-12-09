@@ -3,9 +3,9 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 
-void __fastcall ChooseCustomizeCategory_Setup(DWORD* ChooseCustomizeCategory, void* EDX_Unused)
+void __fastcall ChooseCustomizeCategory_Setup(ChooseCustomizeCategory* screen, void* EDX_Unused)
 {
-    DWORD* CCT;
+    CustomizeCategoryThing* CCT;
 
     // Read Part Options for the car
     DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
@@ -13,7 +13,7 @@ void __fastcall ChooseCustomizeCategory_Setup(DWORD* ChooseCustomizeCategory, vo
 
     if (*(int*)_FEDatabase == 256 && *(int*)0x836338) // Online Car Lot
     {
-        CCT = (DWORD*)j__malloc(0x4Cu);
+        CCT = (CustomizeCategoryThing*)j__malloc(sizeof(CustomizeCategoryThing));
         if (CCT)
             CustomizeCategoryThing_IconOption(CCT,
                 5,
@@ -22,12 +22,12 @@ void __fastcall ChooseCustomizeCategory_Setup(DWORD* ChooseCustomizeCategory, vo
                 0);
         else
             CCT = 0;
-        (*(void(__thiscall**)(DWORD*, DWORD*))(*ChooseCustomizeCategory + 24))(ChooseCustomizeCategory, CCT);
+        IconScrollerMenu_AddOption(screen, CCT);
     }
 
     if (CarConfigs[CarTypeID].Category.BodyShop && !IsMenuEmpty_BodyShop(CarTypeID))
     {
-        CCT = (DWORD*)j__malloc(0x4Cu);
+        CCT = (CustomizeCategoryThing*)j__malloc(sizeof(CustomizeCategoryThing));
         if (CCT)
             CustomizeCategoryThing_IconOption(
                 CCT,
@@ -37,12 +37,12 @@ void __fastcall ChooseCustomizeCategory_Setup(DWORD* ChooseCustomizeCategory, vo
                 0);
         else
             CCT = 0;
-        (*(void(__thiscall**)(DWORD*, DWORD*))(*ChooseCustomizeCategory + 24))(ChooseCustomizeCategory, CCT);
+        IconScrollerMenu_AddOption(screen, CCT);
     }
 
     if (CarConfigs[CarTypeID].Category.Performance && !IsMenuEmpty_Performance(CarTypeID))
     {
-        CCT = (DWORD*)j__malloc(0x4Cu);
+        CCT = (CustomizeCategoryThing*)j__malloc(sizeof(CustomizeCategoryThing));
         if (CCT)
             CustomizeCategoryThing_IconOption(
                 CCT,
@@ -52,12 +52,12 @@ void __fastcall ChooseCustomizeCategory_Setup(DWORD* ChooseCustomizeCategory, vo
                 0);
         else
             CCT = 0;
-        (*(void(__thiscall**)(DWORD*, DWORD*))(*ChooseCustomizeCategory + 24))(ChooseCustomizeCategory, CCT);
+        IconScrollerMenu_AddOption(screen, CCT);
     }
     
     if ((CarConfigs[CarTypeID].Category.Paint) && (*(int*)0x83898C != 1) && !IsMenuEmpty_Paint(CarTypeID))
     {
-        CCT = (DWORD*)j__malloc(0x4Cu);
+        CCT = (CustomizeCategoryThing*)j__malloc(sizeof(CustomizeCategoryThing));
         if (CCT)
             CustomizeCategoryThing_IconOption(
                 CCT,
@@ -67,12 +67,12 @@ void __fastcall ChooseCustomizeCategory_Setup(DWORD* ChooseCustomizeCategory, vo
                 0);
         else
             CCT = 0;
-        (*(void(__thiscall**)(DWORD*, DWORD*))(*ChooseCustomizeCategory + 24))(ChooseCustomizeCategory, CCT);
+        IconScrollerMenu_AddOption(screen, CCT);
     }
 
     if (CarConfigs[CarTypeID].Category.Specialties && !IsMenuEmpty_Specialties(CarTypeID))
     {
-        CCT = (DWORD*)j__malloc(0x4Cu);
+        CCT = (CustomizeCategoryThing*)j__malloc(sizeof(CustomizeCategoryThing));
         if (CCT)
             CustomizeCategoryThing_IconOption(
                 CCT,
@@ -82,13 +82,13 @@ void __fastcall ChooseCustomizeCategory_Setup(DWORD* ChooseCustomizeCategory, vo
                 0);
         else
             CCT = 0;
-        (*(void(__thiscall**)(DWORD*, DWORD*))(*ChooseCustomizeCategory + 24))(ChooseCustomizeCategory, CCT);
+        IconScrollerMenu_AddOption(screen, CCT);
     }
 
     if (((*(int*)0x83898C == 3 || *(int*)0x83898C == 2 || *(int*)0x83898C == 4) && *(int*)_FEDatabase != 512)
         && CarConfigs[CarTypeID].Performance.TestDyno)
     {
-        DWORD* PMST = (DWORD*)j__malloc(0x48u);
+        PerfMenuStartTuning* PMST = (PerfMenuStartTuning*)j__malloc(sizeof(PerfMenuStartTuning));
         if (PMST)
             PerfMenuStartTuning_IconOption(
                 PMST,
@@ -97,13 +97,13 @@ void __fastcall ChooseCustomizeCategory_Setup(DWORD* ChooseCustomizeCategory, vo
                 0);
         else
             PMST = 0;
-        (*(void(__thiscall**)(DWORD*, DWORD*))(*ChooseCustomizeCategory + 24))(ChooseCustomizeCategory, PMST);
+        IconScrollerMenu_AddOption(screen, PMST);
     }
     
     // Debug Car Customize
     if (ShowDebugCarCustomize)
     {
-        CCT = (DWORD*)j__malloc(0x4Cu);
+        CCT = (CustomizeCategoryThing*)j__malloc(sizeof(CustomizeCategoryThing));
         if (CCT)
             CustomizeCategoryThing_IconOption(
                 CCT,
@@ -113,12 +113,12 @@ void __fastcall ChooseCustomizeCategory_Setup(DWORD* ChooseCustomizeCategory, vo
                 0);
         else
             CCT = 0;
-        (*(void(__thiscall**)(DWORD*, DWORD*))(*ChooseCustomizeCategory + 24))(ChooseCustomizeCategory, CCT);
+        IconScrollerMenu_AddOption(screen, CCT);
 
     }
     
-    unsigned int LastButton = FEngGetLastButton((char const*)ChooseCustomizeCategory[1]);
+    unsigned int LastButton = FEngGetLastButton(screen->PackageName);
 
-    (*(void(__thiscall**)(DWORD*, int))(ChooseCustomizeCategory[19] + 32))(ChooseCustomizeCategory + 19, LastButton); // IconScroller::SetInitialPos
-    (*(int(__thiscall**)(DWORD*))(*ChooseCustomizeCategory + 16))(ChooseCustomizeCategory); // IconScrollerMenu::RefreshHeader
+    IconPanel_SetInitialPos(&screen->Options, LastButton);
+    MenuScreen_RefreshHeader(screen);
 }

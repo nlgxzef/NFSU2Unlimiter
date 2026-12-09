@@ -22,13 +22,20 @@ struct CarPart
 static_assert(offsetof(CarPart, PartID) == 4, "CarPart::PartID");
 static_assert(offsetof(CarPart, GroupNumber_UpgradeLevel) == 5, "CarPart::GroupNumber_UpgradeLevel");
 static_assert(offsetof(CarPart, AttributeTableOffset) == 0xA, "CarPart::AttributeTableOffset");
+static_assert(offsetof(CarPart, CarTypeNameHashIndex) == 7, "CarPart::CarTypeNameHashIndex");
+
+struct CarPartAttribute
+{
+    unsigned int NameHash;
+    union { int iParam; unsigned int uParam; float fParam; };
+};
 
 float __fastcall CarPart_GetAppliedAttributeFParam(CarPart* car_part, void* EDX_Unused, DWORD namehash, float default_value)
 {
     if (car_part)
     {
-        float* Attribute = (float*)CarPart_GetNextAppliedAttribute((DWORD*)car_part, namehash, 0);
-        if (Attribute) return Attribute[1];
+        CarPartAttribute* Attribute = (CarPartAttribute*)CarPart_GetNextAppliedAttribute((DWORD*)car_part, namehash, 0);
+        if (Attribute) return Attribute->fParam;
     }
     return default_value;
 }

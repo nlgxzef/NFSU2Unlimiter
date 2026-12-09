@@ -67,7 +67,7 @@ float __fastcall StarGazerGuide_GetNumberOfStars(DWORD* StarGazerGuide, void* ED
 
 	DWORD* WideBodyPart = (DWORD*)ride[356 + CARSLOTID_WIDE_BODY];
 
-	bool HasWidebody = (WideBodyPart != nullptr) && ((*((BYTE*)WideBodyPart + 5) & 0xE0) != 0);
+	bool HasWidebody = (WideBodyPart != nullptr) && ((((CarPart*)WideBodyPart)->GroupNumber_UpgradeLevel & 0xE0) != 0);
 
 	for (int i = 0; i < CARSLOTID_NUM; i++)
 	{

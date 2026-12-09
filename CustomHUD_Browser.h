@@ -3,16 +3,16 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 
-void __fastcall CustomHUD_Browser_RefreshHeader(DWORD* CustomHUD_Browser, void* EDX_Unused)
+void __fastcall CustomHUD_Browser_RefreshHeader(CustomHUD_Browser* browser, void* EDX_Unused)
 {
-	char const* PackageName = (char const*)CustomHUD_Browser[1];
+	char const* PackageName = browser->PackageName;
 
-	if ((DWORD*)CustomHUD_Browser[21] != CustomHUD_Browser + 21)
+	if (!browser->Parts.NodeList.IsEmpty())
 	{
-		DWORD* CurrSelPart = (DWORD*)CustomHUD_Browser[23];
+		PartNode* CurrSelPart = (PartNode*)browser->Parts.CurrentNode;
 		if (CurrSelPart)
 		{ 
-			DWORD* part = (DWORD*)CurrSelPart[11];
+			DWORD* part = (DWORD*)CurrSelPart->ThePart;
 
 			if (CarPart_HasAppliedAttribute(part, CT_bStringHash("LANGUAGEHASH")))
 			{ 
@@ -26,8 +26,8 @@ void __fastcall CustomHUD_Browser_RefreshHeader(DWORD* CustomHUD_Browser, void* 
 			g_displayHUDattributes[0] = CarPart_GetAppliedAttributeUParam(part, CT_bStringHash("HUDINDEX"), 0);
 			g_displayHUDprefix = bStringHash2("_", CarPart_GetAppliedAttributeUParam(part, CT_bStringHash("TEXTURE_NAME"), CT_bStringHash("3RDPERSON")));
 
-			int CurrNodeIndex = ThumbnailScroller_GetCurrenNodeIndex(CustomHUD_Browser + 20);
-			FEScrollBar_Update(CustomHUD_Browser + 45, 1, CustomHUD_Browser[67], CurrNodeIndex);
+			int CurrNodeIndex = ThumbnailScroller_GetCurrenNodeIndex(&browser->Parts);
+			FEScrollBar_Update(&browser->ScrollBar, 1, browser->NumParts, CurrNodeIndex);
 
 			CarPart_Print(part);
 
@@ -37,7 +37,7 @@ void __fastcall CustomHUD_Browser_RefreshHeader(DWORD* CustomHUD_Browser, void* 
 			}
 			else
 			{
-				int CarPartCost = PlayerCareerState_GetCarPartCost_Game((DWORD*)ThePlayerCareer, *(DWORD*)(CustomHUD_Browser[68] + 72), part);
+				int CarPartCost = PlayerCareerState_GetCarPartCost_Game((DWORD*)ThePlayerCareer, PartsBrowser_GetCarSlotID(browser), part);
 				FEPrintf_ObjName(PackageName, "Cash", "%$d", CarPartCost);
 			}
 		}

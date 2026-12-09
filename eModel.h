@@ -9,7 +9,7 @@ struct eModel : bTNode<eModel>
 
     void ReplaceLightMaterial(int NameHash, int LightMaterial)
     {
-        DWORD* LightMaterialTable; // eax
+        eLightMaterialEntry* LightMaterialTable; // eax
         int NumLightMaterials; // ecx
 
         if (Solid)
@@ -22,9 +22,9 @@ struct eModel : bTNode<eModel>
                 {
                     do
                     {
-                        if (*LightMaterialTable == NameHash)
-                            LightMaterialTable[1] = LightMaterial;
-                        LightMaterialTable += 2;
+                        if (LightMaterialTable->NameHash == NameHash)
+                            LightMaterialTable->pLightMaterial = (DWORD*)LightMaterial;
+                        LightMaterialTable++;
                         --NumLightMaterials;
                     } while (NumLightMaterials);
                 }

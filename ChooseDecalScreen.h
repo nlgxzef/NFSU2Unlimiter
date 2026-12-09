@@ -40,21 +40,20 @@ bool IsDecalInitial(DWORD* part)
 	return intl == DecalInitial;
 }
 
-void __fastcall ChooseDecalScreen_RefreshHeader(DWORD* ChooseDecalScreen, void* EDX_Unused)
+void __fastcall ChooseDecalScreen_RefreshHeader(ChooseDecalScreen* screen, void* EDX_Unused)
 {
-	ChooseDecalScreen_RefreshHeader_Game(ChooseDecalScreen);
+	ChooseDecalScreen_RefreshHeader_Game(screen);
 
-	DWORD* CurrSelPart = (DWORD*)ChooseDecalScreen[23];
-	RefreshDetailsPane((char const*)ChooseDecalScreen[1], ChooseDecalScreen + 21, ChooseDecalScreen + 20, CurrSelPart);
+	RefreshDetailsPane(screen->PackageName, &screen->Parts);
 
 	if (FilterDecalsByInitials)
 	{
-		if (DecalInitial != DECAL_INITIAL_ALL) FEPrintf((char const*)ChooseDecalScreen[1], CT_bStringHash("INITIAL"), "%c", DecalInitial);
-		else FEPrintf((char const*)ChooseDecalScreen[1], CT_bStringHash("INITIAL"), "*");
+		if (DecalInitial != DECAL_INITIAL_ALL) FEPrintf(screen->PackageName, CT_bStringHash("INITIAL"), "%c", DecalInitial);
+		else FEPrintf(screen->PackageName, CT_bStringHash("INITIAL"), "*");
 	}
 	else
 	{
-		FEngSetInvisible_Pkg((char const*)ChooseDecalScreen[1], CT_bStringHash("INITIAL_GROUP"));
+		FEngSetInvisible_Pkg(screen->PackageName, CT_bStringHash("INITIAL_GROUP"));
 	}
 }
 
@@ -96,8 +95,8 @@ int GetDecalsList(int CarSlotID, bTList<SelectablePart> *DecalsList, DWORD IsWhi
 				SelectablePart* newPart = (SelectablePart*)j__malloc(sizeof(SelectablePart));
 				if (newPart)
 				{
-					newPart->part = (CarPart*)Part;
-					newPart->slot = CARSLOTID_MODEL_FIRST; // Unused??
+					newPart->ThePart = (CarPart*)Part;
+					newPart->field_0C = 0; // the game leaves it 0 too
 
 					DecalsList->AddTail(newPart);
 
@@ -111,39 +110,39 @@ int GetDecalsList(int CarSlotID, bTList<SelectablePart> *DecalsList, DWORD IsWhi
 	return result;
 }
 
-void(__thiscall* ChooseDecalScreen_Setup)(DWORD* ChooseDecalScreen) = (void(__thiscall*)(DWORD*))0x560250;
+void(__thiscall* ChooseDecalScreen_Setup)(ChooseDecalScreen* screen) = (void(__thiscall*)(ChooseDecalScreen*))0x560250;
 
-void __fastcall ChooseDecalScreen_ScrollInitials(DWORD* ChooseDecalScreen, void* EDX_Unused, int direction)
+void __fastcall ChooseDecalScreen_ScrollInitials(ChooseDecalScreen* screen, void* EDX_Unused, int direction)
 {
 	ScrollDecalInitial(direction);
 	
-	ChooseDecalScreen_Setup(ChooseDecalScreen);
-	ChooseDecalScreen_RefreshHeader(ChooseDecalScreen, EDX_Unused);
+	ChooseDecalScreen_Setup(screen);
+	ChooseDecalScreen_RefreshHeader(screen, EDX_Unused);
 }
 
-void __fastcall ChooseDecalScreen_NotificationMessage(DWORD* ChooseDecalScreen, void* EDX_Unused, DWORD message, DWORD* fe_obj, DWORD param1, DWORD param2)
+void __fastcall ChooseDecalScreen_NotificationMessage(ChooseDecalScreen* screen, void* EDX_Unused, DWORD message, DWORD* fe_obj, DWORD param1, DWORD param2)
 {
 	switch (message)
 	{
 		// TODO: Add message responses to FNGs
 	case CT_bStringHash("PAD_LTRIGGER"):
-		ChooseDecalScreen_ScrollInitials(ChooseDecalScreen, EDX_Unused, -1);
+		ChooseDecalScreen_ScrollInitials(screen, EDX_Unused, -1);
 		break;
 	case CT_bStringHash("PAD_RTRIGGER"):
-		ChooseDecalScreen_ScrollInitials(ChooseDecalScreen, EDX_Unused, 1);
+		ChooseDecalScreen_ScrollInitials(screen, EDX_Unused, 1);
 		break;
 	case CT_bStringHash("PAD_BUTTON1"):
 	case CT_bStringHash("PAD_BUTTON1_RELEASED"):
-		ChooseDecalScreen_ToggleColors_Game(ChooseDecalScreen);
+		ChooseDecalScreen_ToggleColors_Game((DWORD*)screen);
 		break;
 	default:
-		ChooseDecalScreen_NotificationMessage_Game(ChooseDecalScreen, message, fe_obj, param1, param2);
+		ChooseDecalScreen_NotificationMessage_Game((DWORD*)screen, message, fe_obj, param1, param2);
 		break;
 	}
 }
 
 // 0x56BE1D
-void __declspec(naked) DoubleMessageFixCodeCave_ChooseDecalScreen_ToggleColors()
+void __declspec(naked) ChooseDecalScreen_NotificationMessage_DoubleMessageFixCodeCave()
 {
 	_asm
 	{

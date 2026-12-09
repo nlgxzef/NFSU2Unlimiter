@@ -4,6 +4,7 @@
 #include "GlobalVariables.h"
 #include "InGameFunctions.h"
 #include "Specialties.h"
+#include "FeCarLimits.h"
 
 // Keeps the career garage to parts the player actually bought.
 //
@@ -57,7 +58,7 @@ bool DoesPlayerOwnCarPart(int CarSlotID, DWORD* CarPart)
 	// No career car means no inventory to ask, so do not hide anything.
 	if (!CareerCar) return true;
 
-	return OwnedPartInventory_OwnsCarPart(CareerCar + 0x434 / 4, CarSlotID, CarPart);
+	return OwnedPartInventory_OwnsCarPart((DWORD*)((FECareerCar*)CareerCar)->OwnedPartInventory, CarSlotID, CarPart);
 }
 
 // Which slots the ownership requirement applies to when the Body Shop builds the list.
@@ -112,8 +113,8 @@ bool ShouldHideInGarage(int CarSlotID, DWORD* CarPart, bool IsSpecialtyList, boo
 
 	bool InGarage = IsCustomizingFromGarage();
 	DWORD* CareerCar = GetCareerCar();
-	bool Installed = RideInfo_GetPart((DWORD*)gCarCustomizeManager + 592, CarSlotID) == CarPart;
-	bool Owned = CareerCar ? OwnedPartInventory_OwnsCarPart(CareerCar + 0x434 / 4, CarSlotID, CarPart) : false;
+	bool Installed = RideInfo_GetPart(((CarCustomizeManager*)gCarCustomizeManager)->GetPreviewRideInfo(), CarSlotID) == CarPart;
+	bool Owned = CareerCar ? OwnedPartInventory_OwnsCarPart((DWORD*)((FECareerCar*)CareerCar)->OwnedPartInventory, CarSlotID, CarPart) : false;
 
 	bool Hide = GarageShowsOwnedPartsOnly && InGarage && CareerCar
 		&& !Installed && !Owned && !IsFirst
@@ -130,9 +131,11 @@ bool IsCarPartOffered(int UnlockFilter, int CarSlotID, DWORD* CarPart, int Unk, 
 	return !ShouldHideInGarage(CarSlotID, CarPart, false, First);
 }
 
-// For the specialties list, whose own builder applies no unlock test of its own, so this adds only
-// the ownership rule and leaves everything else exactly as it was.
+// For the specialties list
 bool IsIcePartOffered(int CarSlotID, DWORD* CarPart, bool& First)
 {
-	return !ShouldHideInGarage(CarSlotID, CarPart, true, First);
+	bool Hide = ShouldHideInGarage(CarSlotID, CarPart, true, First);
+	if (Hide) return false;
+
+	return UnlockSystem_IsCarPartUnlocked(CarCustomizeManager_GetPartUnlockFilter(), CarSlotID, CarPart, *(int*)0x8389B0);
 }

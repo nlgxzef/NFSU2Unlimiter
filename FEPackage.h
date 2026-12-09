@@ -2,16 +2,26 @@
 #include "InGameFunctions.h"
 #include "includes\ini.h"
 
+struct FEPackage
+{
+	BYTE _pad000[0xC];
+	char* Name;
+	BYTE _pad010[0x34];
+	FEMinList Objects;
+};
+static_assert(offsetof(FEPackage, Name) == 0xC, "FEPackage::Name");
+static_assert(offsetof(FEPackage, Objects) == 0x44, "FEPackage::Objects");
+
 char ObjectName[64], ObjectPrefix[64];
 char CloneName[64], ClonePrefix[64];
 char FNGFixName[8], FNGChildName[8];
 
 // 0x5557D4
-bool __fastcall CloneObjectstoShowMoreItemsInMenu(DWORD* FEPackage, void* edx_unused, DWORD* FEGameInterface)
+bool __fastcall CloneObjectstoShowMoreItemsInMenu(FEPackage* package, void* edx_unused, DWORD* FEGameInterface)
 {
-	bool result = FEPackage_Startup(FEPackage, FEGameInterface);
+	bool result = FEPackage_Startup((DWORD*)package, FEGameInterface);
 	int i = 0;
-	DWORD* CloneTarget, * CloneDest, * CloneTargetChild, * CloneChild, * CloneChildLast;
+	FEObject* CloneTarget, * CloneDest, * CloneTargetChild, * CloneChild, * CloneChildLast;
 
 	auto FNGFixesPath = CurrentWorkingDirectory / "UnlimiterData" / "_FNGFixes.ini";
 	mINI::INIFile FNGFixesINIFile(FNGFixesPath.string());
@@ -25,7 +35,7 @@ bool __fastcall CloneObjectstoShowMoreItemsInMenu(DWORD* FEPackage, void* edx_un
 	for (int FNGFixID = 1; FNGFixID <= FNGFixesCount; FNGFixID++)
 	{
 		sprintf(FNGFixName, "FNG%d", FNGFixID);
-		if (stricmp((char*)FEPackage[3], mINI_ReadString(FNGFixesINI, FNGFixName, "FNGName", "")) == 0)
+		if (stricmp(package->Name, mINI_ReadString(FNGFixesINI, FNGFixName, "FNGName", "")) == 0)
 		{
 			int NewNumberOfObjects = mINI_ReadInteger(FNGFixesINI, FNGFixName, "NumberOfObjects", -1);
 			bool HasNumberSuffix = mINI_ReadInteger(FNGFixesINI, FNGFixName, "HasNumberSuffix", 1) != 0;
@@ -40,12 +50,12 @@ bool __fastcall CloneObjectstoShowMoreItemsInMenu(DWORD* FEPackage, void* edx_un
 				for (i = 1; i <= NewNumberOfObjects; i++)
 				{
 					sprintf(ObjectName, ObjectPrefix, i);
-					CloneTarget = FEPackage_FindObjectByHash(FEPackage, bStringHash(ObjectName));
+					CloneTarget = (FEObject*)FEPackage_FindObjectByHash((DWORD*)package, bStringHash(ObjectName));
 					if (!CloneTarget)
 					{
 						i--;
 						sprintf(ObjectName, ObjectPrefix, i);
-						CloneTarget = FEPackage_FindObjectByHash(FEPackage, bStringHash(ObjectName));
+						CloneTarget = (FEObject*)FEPackage_FindObjectByHash((DWORD*)package, bStringHash(ObjectName));
 						break;
 					}
 				}
@@ -53,7 +63,7 @@ bool __fastcall CloneObjectstoShowMoreItemsInMenu(DWORD* FEPackage, void* edx_un
 			else
 			{
 				sprintf(ObjectName, ObjectPrefix);
-				CloneTarget = FEPackage_FindObjectByHash(FEPackage, bStringHash(ObjectName));
+				CloneTarget = (FEObject*)FEPackage_FindObjectByHash((DWORD*)package, bStringHash(ObjectName));
 			}
 
 			// Make enough clones of that object
@@ -61,28 +71,28 @@ bool __fastcall CloneObjectstoShowMoreItemsInMenu(DWORD* FEPackage, void* edx_un
 			{
 				for (int j = 1; (i + j) <= NewNumberOfObjects; j++)
 				{
-					CloneDest = (*(DWORD * (__thiscall**)(DWORD*, bool))(*(DWORD*)CloneTarget + 4))(CloneTarget, false); // FE...::Clone
+					CloneDest = ((FEObject*(__thiscall*)(FEObject*, bool))((void**)CloneTarget->vtbl)[1])(CloneTarget, false); // FE...::Clone
 
 					if (HasNumberSuffix) sprintf(ObjectName, ObjectPrefix, i + j);
 
-					CloneDest[4] = bStringHash(ObjectName); // FEObject -> NameHash
-					CloneDest[22] = 0; // FEObject -> Cached (Fix crash at FERenderObject::Clear)
-					//FEMinList_AddNode(&(FEPackage[17]), (DWORD*)(FEPackage[20]), CloneDest); // &FEPackage -> Objects, FEPackage -> Objects.Tail
+					CloneDest->NameHash = bStringHash(ObjectName);
+					CloneDest->Cached = nullptr; // Fix crash at FERenderObject::Clear
+					//FEMinList_AddNode(&package->Objects, package->Objects.Tail, CloneDest);
 
-					CloneDest[2] = (DWORD)CloneTarget; // FEobject -> Prev
-					CloneDest[1] = CloneTarget[1]; // FEObject -> Next
-					CloneTarget[1] = (DWORD)CloneDest; // FEObject -> Next
+					// Link the clone right after its source
+					CloneDest->Prev = CloneTarget;
+					CloneDest->Next = CloneTarget->Next;
+					CloneTarget->Next = CloneDest;
 
-					// FEObject -> objects.NumElements
-					FEPackage[18]++;
+					package->Objects.NumElements++;
 
 					// Check for children if it's a group
-					if (CloneDest[0] == _FEGroup_vtbl)
+					if ((DWORD)CloneDest->vtbl == _FEGroup_vtbl)
 					{
-						int ChildrenCount = CloneDest[24]; // FEGroup -> children.NumElements
-						CloneChild = (DWORD*)CloneDest[25]; // FEGroup -> children.Head
-						CloneTargetChild = (DWORD*)CloneTarget[25]; // FEGroup -> children.Head
-						CloneChildLast = (DWORD*)CloneDest[26]; // FEGroup -> children.Tail
+						int ChildrenCount = ((FEGroup*)CloneDest)->Children.NumElements;
+						CloneChild = ((FEGroup*)CloneDest)->Children.Head;
+						CloneTargetChild = ((FEGroup*)CloneTarget)->Children.Head;
+						CloneChildLast = ((FEGroup*)CloneDest)->Children.Tail;
 
 						for (int c = 1; c <= ChildrenCount; c++)
 						{
@@ -95,13 +105,13 @@ bool __fastcall CloneObjectstoShowMoreItemsInMenu(DWORD* FEPackage, void* edx_un
 								{
 									strcat(ClonePrefix, "%d");
 									sprintf(CloneName, ClonePrefix, i + j);
-									CloneChild[4] = bStringHash(CloneName); // FEObject -> NameHash
+									CloneChild->NameHash = bStringHash(CloneName);
 								}
 
 								if (CloneChild == CloneChildLast) break;
 
-								CloneChild = (DWORD*)CloneChild[1]; // FEObject -> Next
-								CloneTargetChild = (DWORD*)CloneTargetChild[1]; // FEObject -> Next
+								CloneChild = CloneChild->Next;
+								CloneTargetChild = CloneTargetChild->Next;
 							}
 						}
 					}
@@ -111,7 +121,7 @@ bool __fastcall CloneObjectstoShowMoreItemsInMenu(DWORD* FEPackage, void* edx_un
 				}
 			}
 
-			FEPackage_ConnectObjectResources(FEPackage);
+			FEPackage_ConnectObjectResources((DWORD*)package);
 			//FEPackage_BuildMouseObjectStateList(FEPackage);
 		}
 	}

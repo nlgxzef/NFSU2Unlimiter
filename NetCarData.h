@@ -309,7 +309,7 @@ int __fastcall LobbyReadCar(DWORD* This, void* EDX_Unused, DWORD* RideInfo, DWOR
 {
 	int Result = LobbyReadCar_Game(This, RideInfo, Player);
 
-	if (!RideInfo || (Result == 1 && (int)RideInfo[0] >= 0 && (int)RideInfo[0] < CarCount)) return Result;
+	if (!RideInfo || (Result == 1 && ((struct RideInfo*)RideInfo)->Type >= 0 && ((struct RideInfo*)RideInfo)->Type < CarCount)) return Result;
 
 	if (LobbyCarLogged < 50)
 	{
@@ -328,7 +328,7 @@ int __fastcall LobbyReadCar(DWORD* This, void* EDX_Unused, DWORD* RideInfo, DWOR
 		}
 
 		NetCarLobbyLine("key not read: returned %d, car type %d of %d, key %d characters, starts \"%s\", %d part bits here\n",
-			Result, (int)RideInfo[0], CarCount, Length, Head, *(int*)(NETCAR_QUANT_PART + NETCAR_QUANT_BITS));
+			Result, ((struct RideInfo*)RideInfo)->Type, CarCount, Length, Head, *(int*)(NETCAR_QUANT_PART + NETCAR_QUANT_BITS));
 	}
 
 	RideInfo_Init_Game(RideInfo, (ReplacementCar >= 0 && ReplacementCar < CarCount) ? ReplacementCar : 1, LobbyCarRenderUsage, 0, 0);

@@ -1,18 +1,16 @@
 #pragma once
 
-struct eStripEntry // Taken from MW, doesn't match with U2
+struct eStripEntry
 {
-	unsigned int DataOffset;
-	unsigned __int16 DataSize;
-	unsigned __int16 Flags;
-	unsigned __int8 NumVerts;
-	unsigned __int8 PolyGroupNumber;
-	char TextureNumber;
-	char LightMaterialIndex;
-	unsigned __int8 VertexDescription;
-	unsigned __int8 VertexFormat;
-	unsigned __int16 DataDisplayListSize;
+	BYTE _pad000[0x1C];
+	BYTE TextureIndex;
+	BYTE _pad01D[0x3];
+	BYTE LightMaterialIndex;
+	BYTE _pad021[0x3];
 };
+static_assert(sizeof(eStripEntry) == 0x24, "eStripEntry size");
+static_assert(offsetof(eStripEntry, TextureIndex) == 0x1C, "eStripEntry::TextureIndex");
+static_assert(offsetof(eStripEntry, LightMaterialIndex) == 0x20, "eStripEntry::LightMaterialIndex");
 
 struct eSolidPlatInfo
 {
@@ -37,6 +35,18 @@ struct eSolidPlatInterface
 
 struct eModel; // shut up C2027
 
+struct eTextureEntry
+{
+	unsigned int NameHash;
+	DWORD* pTextureInfo;
+};
+
+struct eLightMaterialEntry
+{
+	unsigned int NameHash;
+	DWORD* pLightMaterial;
+};
+
 struct eSolid : eSolidPlatInterface, bTNode<eSolid>
 {
 	unsigned __int8 Version;
@@ -53,11 +63,11 @@ struct eSolid : eSolidPlatInterface, bTNode<eSolid>
 	float AABBMinX;
 	float AABBMinY;
 	float AABBMinZ;
-	DWORD/*eTextureEntry*/* pTextureTable;
+	eTextureEntry* pTextureTable;
 	float AABBMaxX;
 	float AABBMaxY;
 	float AABBMaxZ;
-	DWORD/*eLightMaterialEntry*/* LightMaterialTable;
+	eLightMaterialEntry* LightMaterialTable;
 	bMatrix4 PivotMatrix;
 	ePositionMarker* PositionMarkerTable;
 	DWORD/*eNormalSmoother*/* NormalSmoother;
@@ -68,4 +78,6 @@ struct eSolid : eSolidPlatInterface, bTNode<eSolid>
 	float Density;
 	float field_0xA0;
 	char Name[28];
-};
+};static_assert(offsetof(eSolid, pTextureTable) == 0x2C, "eSolid::pTextureTable");
+static_assert(offsetof(eSolid, LightMaterialTable) == 0x3C, "eSolid::LightMaterialTable");
+

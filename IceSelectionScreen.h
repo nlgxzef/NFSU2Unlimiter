@@ -8,13 +8,13 @@ DWORD GetCarTypeNameHashFromFECarConfig()
 	return (DWORD)(*(int(__thiscall**)(DWORD*))(*(DWORD*)FECarConfig + 8))(FECarConfig);
 }
 
-void __fastcall IceSelectionScreen_DoSpecialScroll(DWORD* IceSelectionScreen, void* EDX_Unused, DWORD* CategoryNode, bool on)
+void __fastcall IceSelectionScreen_DoSpecialScroll(IceSelectionScreen* screen, void* EDX_Unused, IceSelectionThing* option, bool on)
 {
-	IceSelectionScreen_DoSpecialScroll_Game(IceSelectionScreen, CategoryNode, on);
+	IceSelectionScreen_DoSpecialScroll_Game(screen, option, on);
 
-	if (CategoryNode)
+	if (option)
 	{
-		GetAndDoFEPartAnim(CategoryNode[18], on, 1.0f);
+		GetAndDoFEPartAnim(option->SlotID, on, 1.0f);
 	}
 }
 
@@ -47,18 +47,18 @@ int __fastcall HelpBar_GetButtonText(DWORD* HelpBar, void* EDX_Unused, int flag)
 	return HelpBar_GetButtonText_Game(HelpBar, flag);
 }
 
-void __fastcall IceSelectionScreen_StartBrowsingParts(DWORD* IceSelectionScreen, void* EDX_Unused)
+void __fastcall IceSelectionScreen_StartBrowsingParts(IceSelectionScreen* screen, void* EDX_Unused)
 {
 	IceHelpBarButton1Text = 0;
 	IceSpecialEffectLooping = false;
 
-	IceSelectionScreen_StartBrowsingParts_Game(IceSelectionScreen);
+	IceSelectionScreen_StartBrowsingParts_Game(screen);
 
-	DWORD* CategoryNode = (DWORD*)IceSelectionScreen[22];
-	if (!CategoryNode) return;
+	IceSelectionThing* option = (IceSelectionThing*)screen->Options.pCurrentNode;
+	if (!option) return;
 
 	DWORD Text = 0;
-	switch (CategoryNode[18])
+	switch (option->SlotID)
 	{
 	case CARSLOTID_UL_EXHAUST_FLAME:
 		Text = ICE_HELPBAR_TEXT_EXHAUST_FLAME;
@@ -71,22 +71,20 @@ void __fastcall IceSelectionScreen_StartBrowsingParts(DWORD* IceSelectionScreen,
 	}
 
 	IceHelpBarButton1Text = Text;
-	IceSelectionScreen_SetExtraFunctionTextVisibility(IceSelectionScreen, 1);
-	FEngSetLanguageHash((char const*)IceSelectionScreen[1], 0xA936C3A2, Text);
+	IceSelectionScreen_SetExtraFunctionTextVisibility(screen, 1);
+	FEngSetLanguageHash(screen->PackageName, 0xA936C3A2, Text);
 	sub_54E6E0(*(DWORD**)0x8384D8, ICE_HELPBAR_BUTTON1_MASK, "UI_ICEMAIN.fng");
 }
 
-void __fastcall IceSelectionScreen_StopBrowsingParts(DWORD* IceSelectionScreen, void* EDX_Unused)
+void __fastcall IceSelectionScreen_StopBrowsingParts(IceSelectionScreen* screen, void* EDX_Unused)
 {
 	IceHelpBarButton1Text = 0;
 	IceSpecialEffectLooping = false;
-	IceSelectionScreen_StopBrowsingParts_Game(IceSelectionScreen);
+	IceSelectionScreen_StopBrowsingParts_Game(screen);
 }
 
-int GetIcePartsList(int CarSlotID, DWORD* PartsBList, unsigned int Unk)
+int GetIcePartsList(int CarSlotID, bTList<SelectablePart>* PartsList, unsigned int Unk)
 {
-	DWORD* NewBNode; // eax MAPDST
-	DWORD* BTail; // ecx MAPDST
 	int PartsCount = 0; // eax MAPDST
 	bool FirstCandidate = true;
 
@@ -103,27 +101,10 @@ int GetIcePartsList(int CarSlotID, DWORD* PartsBList, unsigned int Unk)
 		FirstCandidate = true;
 		while (TheCarPart)
 		{
-			if (*((char*)TheCarPart + 4) == CarPartID && (*((BYTE*)TheCarPart + 5) & 0x1F) == 5
+			if (((CarPart*)TheCarPart)->PartID == CarPartID && (((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1F) == 5
 				&& IsIcePartOffered(CarSlotID, TheCarPart, FirstCandidate))
 			{
-				NewBNode = (DWORD*)j__malloc(0x10u);
-				if (NewBNode)
-				{
-					NewBNode[2] = (DWORD)TheCarPart;
-					NewBNode[3] = 0;
-
-					BTail = (DWORD*)PartsBList[1];
-					*BTail = (DWORD)NewBNode;
-					PartsBList[1] = (DWORD)NewBNode;
-					NewBNode[1] = (DWORD)BTail;
-					*NewBNode = (DWORD)PartsBList;
-
-					++PartsCount;
-				}
-				else
-				{
-					NewBNode = 0;
-				}
+				if (SelectablePart_AddTail(PartsList, (CarPart*)TheCarPart)) ++PartsCount;
 			}
 
 			TheCarPart = CarPartDatabase_NewGetNextCarPart((DWORD*)_CarPartDB, TheCarPart, CarTypeID, CarSlotID, 0, -1);
@@ -134,56 +115,23 @@ int GetIcePartsList(int CarSlotID, DWORD* PartsBList, unsigned int Unk)
 		FirstCandidate = true;
 		while (TheCarPart)
 		{
-			if (*((char*)TheCarPart + 4) == CarPartID && IsRimAvailable(CarTypeID, TheCarPart, CT_bStringHash("SPINNER"))
+			if (((CarPart*)TheCarPart)->PartID == CarPartID && IsRimAvailable(CarTypeID, TheCarPart, CT_bStringHash("SPINNER"))
 				&& IsIcePartOffered(CarSlotID, TheCarPart, FirstCandidate))
 			{
-				NewBNode = (DWORD*)j__malloc(0x10u);
-				if (NewBNode)
-				{
-					NewBNode[2] = (DWORD)TheCarPart;
-					NewBNode[3] = 0;
-
-					BTail = (DWORD*)PartsBList[1];
-					*BTail = (DWORD)NewBNode;
-					PartsBList[1] = (DWORD)NewBNode;
-					NewBNode[1] = (DWORD)BTail;
-					*NewBNode = (DWORD)PartsBList;
-
-					++PartsCount;
-				}
-				else
-				{
-					NewBNode = 0;
-				}
+				if (SelectablePart_AddTail(PartsList, (CarPart*)TheCarPart)) ++PartsCount;
 			}
 
 			TheCarPart = CarPartDatabase_NewGetNextCarPart((DWORD*)_CarPartDB, TheCarPart, CarTypeID, CarSlotID, 0, -1);
 		}
 		break;
 	default:
+		FirstCandidate = true;
+
 		while (TheCarPart)
 		{
-			FirstCandidate = true;
 			if (IsIcePartOffered(CarSlotID, TheCarPart, FirstCandidate))
 			{
-				NewBNode = (DWORD*)j__malloc(0x10u);
-				if (NewBNode)
-				{
-					NewBNode[2] = (DWORD)TheCarPart;
-					NewBNode[3] = 0;
-
-					BTail = (DWORD*)PartsBList[1];
-					*BTail = (DWORD)NewBNode;
-					PartsBList[1] = (DWORD)NewBNode;
-					NewBNode[1] = (DWORD)BTail;
-					*NewBNode = (DWORD)PartsBList;
-
-					++PartsCount;
-				}
-				else
-				{
-					NewBNode = 0;
-				}
+				if (SelectablePart_AddTail(PartsList, (CarPart*)TheCarPart)) ++PartsCount;
 			}
 			TheCarPart = CarPartDatabase_NewGetNextCarPart((DWORD*)_CarPartDB, TheCarPart, CarTypeID, CarSlotID, 0, -1);
 		}
@@ -195,29 +143,12 @@ int GetIcePartsList(int CarSlotID, DWORD* PartsBList, unsigned int Unk)
 		FirstCandidate = true;
 		while (TheCarPart)
 		{
-			if (*((char*)TheCarPart + 4) == CarPartID && (CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("LED"), 0) == 0))
+			if (((CarPart*)TheCarPart)->PartID == CarPartID && (CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("LED"), 0) == 0))
 			{
 				if (IsIcePartOffered(CarSlotID, TheCarPart, FirstCandidate)
-					&& ((*((BYTE*)TheCarPart + 5) & 0x1F) != 22))
+					&& ((((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1F) != 22))
 				{
-					NewBNode = (DWORD*)j__malloc(0x10u);
-					if (NewBNode)
-					{
-						NewBNode[2] = (DWORD)TheCarPart;
-						NewBNode[3] = 0;
-
-						BTail = (DWORD*)PartsBList[1];
-						*BTail = (DWORD)NewBNode;
-						PartsBList[1] = (DWORD)NewBNode;
-						NewBNode[1] = (DWORD)BTail;
-						*NewBNode = (DWORD)PartsBList;
-
-						++PartsCount;
-					}
-					else
-					{
-						NewBNode = 0;
-					}
+					if (SelectablePart_AddTail(PartsList, (CarPart*)TheCarPart)) ++PartsCount;
 				}
 			}
 
@@ -228,21 +159,18 @@ int GetIcePartsList(int CarSlotID, DWORD* PartsBList, unsigned int Unk)
 	return PartsCount;
 }
 
-void __fastcall IceSelectionScreen_RefreshHeader(DWORD* IceSelectionScreen, void* EDX_Unused)
+void __fastcall IceSelectionScreen_RefreshHeader(IceSelectionScreen* screen, void* EDX_Unused)
 {
-	IceSelectionScreen_RefreshHeader_Game(IceSelectionScreen);
+	IceSelectionScreen_RefreshHeader_Game(screen);
 }
 
-void __fastcall IceSelectionScreen_Setup(DWORD* IceSelectionScreen, void* EDX_Unused)
+void __fastcall IceSelectionScreen_Setup(IceSelectionScreen* screen, void* EDX_Unused)
 {
 	// Read Part Options for the car
 	DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
 	int CarTypeID = (*(int(__thiscall**)(int))(*(DWORD*)FECarConfig + 4))(FECarConfig);
-	DWORD* CategoryNode = (DWORD*)IceSelectionScreen[22];
-
-	char const* IceSelectionScreenPackage = (char const*)IceSelectionScreen[1];
+	char const* IceSelectionScreenPackage = screen->PackageName;
 	IceMainPackageName = IceSelectionScreenPackage;
-	DWORD* AMenuOption;
 
 	FEngSetLanguageHash(IceSelectionScreenPackage, CT_bStringHash("HEADER_TEXT"), CT_bStringHash("CUSTOMIZE_TITLE_INTERIORS_SHOP"));
 
@@ -285,11 +213,11 @@ void __fastcall IceSelectionScreen_Setup(DWORD* IceSelectionScreen, void* EDX_Un
 			DoFEPartAnim(2, 0, 1.0f);
 			DoFEPartAnim(3, 0, 1.0f);
 		}
-		IceSelectionScreen[10] = CT_bStringHash("HELP_CARSPECIALTIES_SHOP_MAIN");
+		screen->uiHelpHash = CT_bStringHash("HELP_CARSPECIALTIES_SHOP_MAIN");
 
 		if ((*(int*)0x83898C != 1) && (CarConfigs[CarTypeID].Specialties.CustomGauges))
 			IceSelectionScreen_AddSelection(
-				IceSelectionScreen, 
+				screen, 
 				CARSLOTID_CUSTOM_HUD, 
 				CarConfigs[CarTypeID].Icons.SpecialtiesCustomGauges,
 				CarConfigs[CarTypeID].Names.SpecialtiesCustomGauges,
@@ -298,222 +226,210 @@ void __fastcall IceSelectionScreen_Setup(DWORD* IceSelectionScreen, void* EDX_Un
 
 		if (IsSpecialtyOffered(SPEC_Neon, CarConfigs[CarTypeID].Specialties.Neon))
 		{
-			AMenuOption = (DWORD*)j__malloc(0x60);
-			if (AMenuOption)
+			IceCategoryThing* option = (IceCategoryThing*)j__malloc(sizeof(IceCategoryThing));
+			if (option)
 			{
 				IceCategoryThing_Create(
-					AMenuOption, 
+					option, 
 					7, 
 					CARSLOTID_CABIN_NEON_FRAME, 
 					CarConfigs[CarTypeID].Icons.SpecialtiesNeon,
 					CarConfigs[CarTypeID].Names.SpecialtiesNeon);
-				*((BYTE*)AMenuOption + 34) = IsNeonCompletelyLocked();
-				*((BYTE*)AMenuOption + 35) = 1;
-				(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+				option->Locked = IsNeonCompletelyLocked();
+				option->field_23 = 1;
+				IconScrollerMenu_AddOption(screen, option);
 			}
-			else AMenuOption = 0;
 		}
 		
 		if (IsSpecialtyOffered(SPEC_WindowTint, CarConfigs[CarTypeID].Specialties.WindowTint))
 		{
-			AMenuOption = (DWORD*)j__malloc(0x5C);
-			if (AMenuOption)
+			IceSelectionThing* option = (IceSelectionThing*)j__malloc(sizeof(IceSelectionThing));
+			if (option)
 			{
 				IceSelectionThing_Create(
-					AMenuOption, 
+					option, 
 					CARSLOTID_WINDOW_TINT, 
 					CarConfigs[CarTypeID].Icons.SpecialtiesWindowTint,
 					CarConfigs[CarTypeID].Names.SpecialtiesWindowTint,
 					0, 
 					1, 
 					*(char const**)gIceSideBarOverlayName);
-				AMenuOption[21] = -1;
-				(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+				option->AnimLocation = -1;
+				IconScrollerMenu_AddOption(screen, option);
 			}
-			else AMenuOption = 0;
 		}
 		
 		if (IsSpecialtyOffered(SPEC_HeadlightColor, CarConfigs[CarTypeID].Specialties.HeadlightColor))
 		{
-			AMenuOption = (DWORD*)j__malloc(0x5C);
-			if (AMenuOption)
+			IceSelectionThing* option = (IceSelectionThing*)j__malloc(sizeof(IceSelectionThing));
+			if (option)
 			{
 				IceSelectionThing_Create(
-					AMenuOption, 
+					option, 
 					CARSLOTID_HEADLIGHT_BULB, 
 					CarConfigs[CarTypeID].Icons.SpecialtiesHeadlightColor,
 					CarConfigs[CarTypeID].Names.SpecialtiesHeadlightColor,
 					0, 
 					1, 
 					*(char const**)gIceSideBarOverlayName);
-				AMenuOption[21] = -1;
-				(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+				option->AnimLocation = -1;
+				IconScrollerMenu_AddOption(screen, option);
 			}
-			else AMenuOption = 0;
 		}
 		
 		if (IsSpecialtyOffered(SPEC_NosPurge, CarConfigs[CarTypeID].Specialties.NosPurge))
 		{
-			AMenuOption = (DWORD*)j__malloc(0x5C);
-			if (AMenuOption)
+			IceSelectionThing* option = (IceSelectionThing*)j__malloc(sizeof(IceSelectionThing));
+			if (option)
 			{
-				IceSelectionThing_Create(AMenuOption,
+				IceSelectionThing_Create(option,
 					CARSLOTID_NOS_PURGE, 
 					CarConfigs[CarTypeID].Icons.SpecialtiesNosPurge,
 					CarConfigs[CarTypeID].Names.SpecialtiesNosPurge,
 					0, 
 					1, 
 					*(char const**)gIceSideBarOverlayName);
-				AMenuOption[21] = -1;
-				(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+				option->AnimLocation = -1;
+				IconScrollerMenu_AddOption(screen, option);
 			}
-			else AMenuOption = 0;
 		}
 
 		if (IsSpecialtyOffered(SPEC_ExhaustFlame, CarConfigs[CarTypeID].Specialties.ExhaustFlame))
 		{
-			AMenuOption = (DWORD*)j__malloc(0x5C);
-			if (AMenuOption)
+			IceSelectionThing* option = (IceSelectionThing*)j__malloc(sizeof(IceSelectionThing));
+			if (option)
 			{
-				IceSelectionThing_Create(AMenuOption,
+				IceSelectionThing_Create(option,
 					CARSLOTID_UL_EXHAUST_FLAME,
 					CarConfigs[CarTypeID].Icons.SpecialtiesExhaustFlame,
 					CarConfigs[CarTypeID].Names.SpecialtiesExhaustFlame,
 					0,
 					0,
 					*(char const**)gIceSideBarOverlayName);
-				AMenuOption[21] = -1;
-				(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+				option->AnimLocation = -1;
+				IconScrollerMenu_AddOption(screen, option);
 			}
-			else AMenuOption = 0;
 		}
 
 		if (IsSpecialtyOffered(SPEC_TireSmoke, CarConfigs[CarTypeID].Specialties.TireSmoke))
 		{
-			AMenuOption = (DWORD*)j__malloc(0x5C);
-			if (AMenuOption)
+			IceSelectionThing* option = (IceSelectionThing*)j__malloc(sizeof(IceSelectionThing));
+			if (option)
 			{
-				IceSelectionThing_Create(AMenuOption,
+				IceSelectionThing_Create(option,
 					CARSLOTID_UL_TIRE_SMOKE,
 					CarConfigs[CarTypeID].Icons.SpecialtiesTireSmoke,
 					CarConfigs[CarTypeID].Names.SpecialtiesTireSmoke,
 					0,
 					0,
 					*(char const**)gIceSideBarOverlayName);
-				AMenuOption[21] = -1;
-				(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+				option->AnimLocation = -1;
+				IconScrollerMenu_AddOption(screen, option);
 			}
-			else AMenuOption = 0;
 		}
 
 		if (IsSpecialtyOffered(SPEC_Hydraulics, CarConfigs[CarTypeID].Specialties.Hydrualics))
 		{
-			AMenuOption = (DWORD*)j__malloc(0x5C);
-			if (AMenuOption)
+			IceSelectionThing* option = (IceSelectionThing*)j__malloc(sizeof(IceSelectionThing));
+			if (option)
 			{
 				IceSelectionThing_Create(
-					AMenuOption,
+					option,
 					CARSLOTID_HYDRAULICS, 
 					CarConfigs[CarTypeID].Icons.SpecialtiesHydraulics,
 					CarConfigs[CarTypeID].Names.SpecialtiesHydraulics,
 					0, 
 					1, 
 					*(char const**)gIceSideBarOverlayName);
-				AMenuOption[21] = -1;
-				(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+				option->AnimLocation = -1;
+				IconScrollerMenu_AddOption(screen, option);
 			}
-			else AMenuOption = 0;
 		}
 		
 		if (IsSpecialtyOffered(SPEC_TrunkAudio, CarConfigs[CarTypeID].Specialties.TrunkAudio))
 		{
-			AMenuOption = (DWORD*)j__malloc(0x60);
-			if (AMenuOption)
+			IceCategoryTrunkThing* option = (IceCategoryTrunkThing*)j__malloc(sizeof(IceCategoryTrunkThing));
+			if (option)
 			{
 				IceCategoryTrunkThing_Create(
-					AMenuOption,
+					option,
 					EDX_Unused,
 					CarConfigs[CarTypeID].Icons.SpecialtiesTrunkAudio,
 					CarConfigs[CarTypeID].Names.SpecialtiesTrunkAudio);
-				(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+				IconScrollerMenu_AddOption(screen, option);
 			}
-			else AMenuOption = 0;
 		}
 
 		if (IsSpecialtyOffered(SPEC_Spinners, CarConfigs[CarTypeID].Specialties.Spinners))
 		{
-			AMenuOption = (DWORD*)j__malloc(0x5C);
-			if (AMenuOption)
+			IceSelectionThing* option = (IceSelectionThing*)j__malloc(sizeof(IceSelectionThing));
+			if (option)
 			{
 				IceSelectionThing_Create(
-					AMenuOption, 
+					option, 
 					CARSLOTID_FRONT_WHEEL, 
 					CarConfigs[CarTypeID].Icons.SpecialtiesSpinners,
 					CarConfigs[CarTypeID].Names.SpecialtiesSpinners,
 					0, 
 					1, 
 					*(char const**)gIceSideBarOverlayName);
-				AMenuOption[21] = -1;
-				(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+				option->AnimLocation = -1;
+				IconScrollerMenu_AddOption(screen, option);
 			}
-			else AMenuOption = 0;
 		}
 
 		if (IsSpecialtyOffered(SPEC_SplitHoods, CarConfigs[CarTypeID].Specialties.SplitHoods))
 		{
-			AMenuOption = (DWORD*)j__malloc(0x5C);
-			if (AMenuOption)
+			IceSelectionThing* option = (IceSelectionThing*)j__malloc(sizeof(IceSelectionThing));
+			if (option)
 			{
 				IceSelectionThing_Create(
-					AMenuOption, 
+					option, 
 					CARSLOTID_HOOD, 
 					CarConfigs[CarTypeID].Icons.SpecialtiesSplitHoods,
 					CarConfigs[CarTypeID].Names.SpecialtiesSplitHoods,
 					0, 
 					1, 
 					*(char const**)gIceSideBarOverlayName);
-				AMenuOption[21] = 0;
-				(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+				option->AnimLocation = 0;
+				IconScrollerMenu_AddOption(screen, option);
 			}
-			else AMenuOption = 0;
 		}
 		
 		if (IsSpecialtyOffered(SPEC_Doors, CarConfigs[CarTypeID].Specialties.Doors))
 		{
-			AMenuOption = (DWORD*)j__malloc(0x5C);
-			if (AMenuOption)
+			IceSelectionThing* option = (IceSelectionThing*)j__malloc(sizeof(IceSelectionThing));
+			if (option)
 			{
 				IceSelectionThing_Create(
-					AMenuOption, 
+					option, 
 					CARSLOTID_DOOR_STYLE, 
 					CarConfigs[CarTypeID].Icons.SpecialtiesDoors,
 					CarConfigs[CarTypeID].Names.SpecialtiesDoors,
 					0, 
 					1, 
 					*(char const**)gIceSideBarOverlayName);
-				AMenuOption[21] = 2;
-				(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+				option->AnimLocation = 2;
+				IconScrollerMenu_AddOption(screen, option);
 			}
-			else AMenuOption = 0;
 		}
 
 		if (IsSpecialtyOffered(SPEC_LicensePlate, CarConfigs[CarTypeID].Specialties.LicensePlate))
 		{
-			AMenuOption = (DWORD*)j__malloc(0x5C);
-			if (AMenuOption)
+			IceSelectionThing* option = (IceSelectionThing*)j__malloc(sizeof(IceSelectionThing));
+			if (option)
 			{
 				IceSelectionThing_Create(
-					AMenuOption, 
+					option, 
 					CARSLOTID_LICENSE_PLATE, 
 					CarConfigs[CarTypeID].Icons.SpecialtiesLicensePlate,
 					CarConfigs[CarTypeID].Names.SpecialtiesLicensePlate,
 					0, 
 					1, 
 					*(char const**)gIceSideBarOverlayName);
-				AMenuOption[21] = -1;
-				(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+				option->AnimLocation = -1;
+				IconScrollerMenu_AddOption(screen, option);
 			}
-			else AMenuOption = 0;
 		}
 
 		FEngSetInvisible_Pkg(IceSelectionScreenPackage, CT_bStringHash("JOY_EVENT_INSTALL"));
@@ -521,6 +437,7 @@ void __fastcall IceSelectionScreen_Setup(DWORD* IceSelectionScreen, void* EDX_Un
 		break;
 
 	case 2:
+	{
 		FEngSetVisible_Pkg(IceSelectionScreenPackage, CT_bStringHash("JOY_EVENT_INSTALL"));
 		FEngSetVisible_Pkg(IceSelectionScreenPackage, CT_bStringHash("INSTALL"));
 		FEngSetLanguageHash(IceSelectionScreenPackage, CT_bStringHash("HEADER_TEXT"), CarConfigs[CarTypeID].Names.SpecialtiesTrunkAudio);
@@ -530,28 +447,29 @@ void __fastcall IceSelectionScreen_Setup(DWORD* IceSelectionScreen, void* EDX_Un
 			//FEDoCarPartAnimNow(1, 1, 1.0f);
 			GetAndDoFEPartAnim(CARSLOTID_TRUNK_AUDIO, 1, 1.0f);
 		}
-		*((BYTE*)IceSelectionScreen + 360) = 1;
-		IceSelectionScreen[10] = bStringHash("HELP_CARSPECIALTIES_SHOP_TRUNKLAYOUT_SELECT");
+		screen->field_168 = 1;
+		screen->uiHelpHash = bStringHash("HELP_CARSPECIALTIES_SHOP_TRUNKLAYOUT_SELECT");
 
-		AMenuOption = (DWORD*)j__malloc(0x5C);
-		if (AMenuOption)
+		IceSelectionThing* option = (IceSelectionThing*)j__malloc(sizeof(IceSelectionThing));
+		if (option)
 		{
 			IceSelectionThing_Create(
-				AMenuOption, 
+				option, 
 				CARSLOTID_TRUNK_AUDIO, 
 				CarConfigs[CarTypeID].Icons.SpecialtiesTrunkAudioLayout,
 				CarConfigs[CarTypeID].Names.SpecialtiesTrunkAudioLayout,
 				0, 
 				1, 
 				*(char const**)gIceSideBarOverlayName);
-			AMenuOption[21] = -1;
-			(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
-			IceSelectionScreen_StartBrowsingParts(IceSelectionScreen, EDX_Unused);
+			option->AnimLocation = -1;
+			IconScrollerMenu_AddOption(screen, option);
+			IceSelectionScreen_StartBrowsingParts(screen, EDX_Unused);
 		}
-		else AMenuOption = 0;
 		break;
+	}
 
 	case 3:
+	{
 		FEngSetInvisible_Pkg(IceSelectionScreenPackage, CT_bStringHash("JOY_EVENT_INSTALL"));
 		FEngSetInvisible_Pkg(IceSelectionScreenPackage, CT_bStringHash("INSTALL"));
 		FEngSetLanguageHash(IceSelectionScreenPackage, CT_bStringHash("HEADER_TEXT"), CarConfigs[CarTypeID].Names.SpecialtiesTrunkAudio);
@@ -561,41 +479,41 @@ void __fastcall IceSelectionScreen_Setup(DWORD* IceSelectionScreen, void* EDX_Un
 			//FEDoCarPartAnimNow(1, 1, 1.0f);
 			GetAndDoFEPartAnim(CARSLOTID_TRUNK_AUDIO, 1, 1.0f);
 		}
-		*((BYTE*)IceSelectionScreen + 360) = 1;
-		IceSelectionScreen[10] = bStringHash("HELP_CARSPECIALTIES_SHOP_TRUNKLAYOUT_OR_COMPONENTS_SELECT");
+		screen->field_168 = 1;
+		screen->uiHelpHash = bStringHash("HELP_CARSPECIALTIES_SHOP_TRUNKLAYOUT_OR_COMPONENTS_SELECT");
 
-		AMenuOption = (DWORD*)j__malloc(0x60);
-		if (AMenuOption)
+		IceCategoryThing* option = (IceCategoryThing*)j__malloc(sizeof(IceCategoryThing));
+		if (option)
 		{
 			IceCategoryThing_Create(
-				AMenuOption, 
+				option, 
 				4, 
 				CARSLOTID_TRUNK_AUDIO_COMP_0, 
 				CarConfigs[CarTypeID].Icons.SpecialtiesTrunkAudioComponents,
 				CarConfigs[CarTypeID].Names.SpecialtiesTrunkAudioComponents);
-			(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+			IconScrollerMenu_AddOption(screen, option);
 		}
-		else AMenuOption = 0;
 
-		AMenuOption = (DWORD*)j__malloc(0x5C);
-		if (AMenuOption)
+		IceSelectionThing* layout = (IceSelectionThing*)j__malloc(sizeof(IceSelectionThing));
+		if (layout)
 		{
 			IceSelectionThing_Create(
-				AMenuOption, 
+				layout, 
 				CARSLOTID_TRUNK_AUDIO,
 				CarConfigs[CarTypeID].Icons.SpecialtiesTrunkAudioLayout,
 				CarConfigs[CarTypeID].Names.SpecialtiesTrunkAudioLayout,
 				0, 
 				1, 
 				*(char const**)gIceSideBarOverlayName);
-			AMenuOption[21] = -1;
-			(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+			layout->AnimLocation = -1;
+			IconScrollerMenu_AddOption(screen, layout);
 		}
 		else
 		{
-			(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, 0);
+			IconScrollerMenu_AddOption(screen, nullptr);
 		}
 		break;
+	}
 
 	case 4:
 	case 5:
@@ -608,30 +526,30 @@ void __fastcall IceSelectionScreen_Setup(DWORD* IceSelectionScreen, void* EDX_Un
 			//FEDoCarPartAnimNow(1, 1, 1.0f);
 			GetAndDoFEPartAnim(CARSLOTID_TRUNK_AUDIO, 1, 1.0f);
 		}
-		*((BYTE*)IceSelectionScreen + 360) = 1;
-		IceSelectionScreen[10] = bStringHash("HELP_CARSPECIALTIES_SHOP_AUDIOCOMPONENTS_SELECT");
+		screen->field_168 = 1;
+		screen->uiHelpHash = bStringHash("HELP_CARSPECIALTIES_SHOP_AUDIOCOMPONENTS_SELECT");
 
 		for (int i = CARSLOTID_TRUNK_AUDIO_COMP_0; i <= CARSLOTID_TRUNK_AUDIO_COMP_11; ++i)
 		{
 			if (RideInfo_TrunkAudioSlotAvailable((RideInfo*)gTheRideInfo, 0, i))
 			{
-				AMenuOption = (DWORD*)j__malloc(0x5C);
-				if (AMenuOption)
+				IceSelectionThing* option = (IceSelectionThing*)j__malloc(sizeof(IceSelectionThing));
+				if (option)
 				{
 					IceSelectionThing_Create(
-						AMenuOption, 
+						option, 
 						i, 
 						TrunkSlotIcons[i - CARSLOTID_TRUNK_AUDIO_COMP_0],
 						TrunkSlotNames[i - CARSLOTID_TRUNK_AUDIO_COMP_0],
 						0, 
 						1, 
 						*(char const**)gIceSideBarOverlayName);
-					AMenuOption[21] = -1;
-					(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, AMenuOption);
+					option->AnimLocation = -1;
+					IconScrollerMenu_AddOption(screen, option);
 				}
 				else
 				{
-					(*(void(__thiscall**)(DWORD*, DWORD*))(*IceSelectionScreen + 24))(IceSelectionScreen, 0);
+					IconScrollerMenu_AddOption(screen, nullptr);
 				}
 			}
 		}
@@ -648,6 +566,6 @@ void __fastcall IceSelectionScreen_Setup(DWORD* IceSelectionScreen, void* EDX_Un
 		FEngSetLastButton(IceSelectionScreenPackage, LastButton);
 		IceMainLastButtonSaved = false;
 	}
-	(*(void(__thiscall**)(DWORD*, int))(IceSelectionScreen[19] + 32))(IceSelectionScreen + 19, LastButton);
-	IceSelectionScreen_SetExtraFunctionTextVisibility(IceSelectionScreen, 0);
+	IconPanel_SetInitialPos(&screen->Options, LastButton);
+	IceSelectionScreen_SetExtraFunctionTextVisibility(screen, 0);
 }

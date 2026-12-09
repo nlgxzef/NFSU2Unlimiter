@@ -1,8 +1,5 @@
 #pragma once
 
-// one 60 byte mesh entry, the runtime face of a shading group
-#define eStripEntry_TextureIndex(m)        (*(BYTE*)((BYTE*)(m) + 0x1C))
-#define eStripEntry_LightMaterialIndex(m)  (*(BYTE*)((BYTE*)(m) + 0x20))
 
 bool eLightMaterial_ValidPtr(void* p)
 {
@@ -21,15 +18,15 @@ DWORD* eSolid_ReplaceTextureByMaterial(eSolid* solid, eStripEntry* entry, DWORD*
 	CarRenderInfoExtra* extra = CarRenderInfo_GetExtra((CarRenderInfo*)CurrCarRenderInfo);
 	if (!extra) return result;
 
-	BYTE Index = eStripEntry_LightMaterialIndex(entry);
+	BYTE Index = entry->LightMaterialIndex;
 	if (Index == 0xFF) return result;
 
 	int Count = solid->NumLightMaterials;
-	DWORD* Table = solid->LightMaterialTable;
+	eLightMaterialEntry* Table = solid->LightMaterialTable;
 
 	if (Count <= 0 || Index >= Count || !eLightMaterial_ValidPtr(Table)) return result;
 
-	DWORD SourceMaterialHash = Table[Index * 2];
+	DWORD SourceMaterialHash = Table[Index].NameHash;
 
 	switch (SourceMaterialHash)
 	{
@@ -47,8 +44,8 @@ void __declspec(naked) eViewPlatInterface_Render_MatBasedReplacementCodeCave()
 {
 	__asm
 	{
-		mov ecx, [eax + 0x2C];
-		mov ebp, [ecx + edx * 8 + 4];
+		mov ecx, [eax]eSolid.pTextureTable;
+		mov ebp, [ecx + edx * 8]eTextureEntry.pTextureInfo;
 
 		mov ecx, ShouldReplaceByMaterial;
 		test ecx, ecx;

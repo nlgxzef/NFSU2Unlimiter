@@ -1,41 +1,53 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 
-bool __fastcall CarCustomizeManager_IsEnginePaintable(DWORD* CarCustomizeManager, void* EDX_Unused)
+struct CarCustomizeManager
 {
-	DWORD* Part = RideInfo_GetPart(CarCustomizeManager + 592, CARSLOTID_ENGINE);
+	BYTE _pad000[0x48];
+	bTList<SelectablePart> PartsInSetup;
+	BYTE _pad050[0x8F0];
+	BYTE PreviewRideInfoData[0x8F0];
+	RideInfo* GetPreviewRideInfo() { return (RideInfo*)PreviewRideInfoData; }
+};
+static_assert(sizeof(CarCustomizeManager) == 0x1230, "CarCustomizeManager size");
+static_assert(offsetof(CarCustomizeManager, PartsInSetup) == 0x48, "CarCustomizeManager::PartsInSetup");
+static_assert(offsetof(CarCustomizeManager, PreviewRideInfoData) == 0x940, "CarCustomizeManager::PreviewRideInfo");
 
-    if (!CarPart_GetAppliedAttributeUParam(Part, CT_bStringHash("UNPAINTABLE"), 1)) return true;
+bool __fastcall CarCustomizeManager_IsEnginePaintable(CarCustomizeManager* manager, void* EDX_Unused)
+{
+	CarPart* Part = (CarPart*)RideInfo_GetPart(manager->GetPreviewRideInfo(), CARSLOTID_ENGINE);
 
-    return (unsigned __int8)(*((BYTE*)Part + 5) >> 5) > 2u;
+    if (!CarPart_GetAppliedAttributeUParam((DWORD*)Part, CT_bStringHash("UNPAINTABLE"), 1)) return true;
+
+    return (Part->GroupNumber_UpgradeLevel >> 5) > 2u;
 }
 
-bool __fastcall CarCustomizeManager_IsTrunkPaintable(DWORD* CarCustomizeManager, void* EDX_Unused)
+bool __fastcall CarCustomizeManager_IsTrunkPaintable(CarCustomizeManager* manager, void* EDX_Unused)
 {
-    DWORD* Part = RideInfo_GetPart(CarCustomizeManager + 592, CARSLOTID_TRUNK_AUDIO);
+    CarPart* Part = (CarPart*)RideInfo_GetPart(manager->GetPreviewRideInfo(), CARSLOTID_TRUNK_AUDIO);
 
-    if (!CarPart_GetAppliedAttributeUParam(Part, CT_bStringHash("UNPAINTABLE"), 1)) return true;
+    if (!CarPart_GetAppliedAttributeUParam((DWORD*)Part, CT_bStringHash("UNPAINTABLE"), 1)) return true;
 
-    return (unsigned __int8)(*((BYTE*)Part + 5) >> 5) > 2u;
+    return (Part->GroupNumber_UpgradeLevel >> 5) > 2u;
 }
 
-bool __fastcall CarCustomizeManager_AreBrakesPaintable(DWORD* CarCustomizeManager, void* EDX_Unused)
+bool __fastcall CarCustomizeManager_AreBrakesPaintable(CarCustomizeManager* manager, void* EDX_Unused)
 {
-    DWORD* FPart = RideInfo_GetPart(CarCustomizeManager + 592, CARSLOTID_FRONT_BRAKE);
-    DWORD* RPart = RideInfo_GetPart(CarCustomizeManager + 592, CARSLOTID_REAR_BRAKE);
+    CarPart* FPart = (CarPart*)RideInfo_GetPart(manager->GetPreviewRideInfo(), CARSLOTID_FRONT_BRAKE);
+    CarPart* RPart = (CarPart*)RideInfo_GetPart(manager->GetPreviewRideInfo(), CARSLOTID_REAR_BRAKE);
 
-    if (!CarPart_GetAppliedAttributeUParam(FPart, CT_bStringHash("UNPAINTABLE"), 1)
-        || !CarPart_GetAppliedAttributeUParam(RPart, CT_bStringHash("UNPAINTABLE"), 1)) return true;
+    if (!CarPart_GetAppliedAttributeUParam((DWORD*)FPart, CT_bStringHash("UNPAINTABLE"), 1)
+        || !CarPart_GetAppliedAttributeUParam((DWORD*)RPart, CT_bStringHash("UNPAINTABLE"), 1)) return true;
 
-    return (unsigned __int8)(*((BYTE*)FPart + 5) >> 5) > 0 // FRONT_BRAKE
-        || (unsigned __int8)(*((BYTE*)RPart + 5) >> 5) > 0; // REAR_BRAKE
+    return (FPart->GroupNumber_UpgradeLevel >> 5) > 0 // FRONT_BRAKE
+        || (RPart->GroupNumber_UpgradeLevel >> 5) > 0; // REAR_BRAKE
 }
 
-DWORD* __fastcall CarCustomizeManager_GetLayoutPart(DWORD* CarCustomizeManager, void* EDX_Unused, int CarSlotID, int LayoutID)
+DWORD* __fastcall CarCustomizeManager_GetLayoutPart(CarCustomizeManager* manager, void* EDX_Unused, int CarSlotID, int LayoutID)
 {
-    DWORD* WideBodyPart; // eax
-    DWORD* QuarterPart; // eax
-    DWORD* HoodPart; // eax
+    CarPart* WideBodyPart; // eax
+    CarPart* QuarterPart; // eax
+    CarPart* HoodPart; // eax
     int CarTypeID; // edi
     DWORD* TheCarPart; // eax
     int CarPartID; // [esp+14h] [ebp+8h]
@@ -49,13 +61,13 @@ DWORD* __fastcall CarCustomizeManager_GetLayoutPart(DWORD* CarCustomizeManager, 
         DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
         CarTypeID = (*(int(__thiscall**)(int))(*(DWORD*)FECarConfig + 4))(FECarConfig);
 
-        WideBodyPart = RideInfo_GetPart(CarCustomizeManager + 592, CARSLOTID_WIDE_BODY);
-        QuarterPart = RideInfo_GetPart(CarCustomizeManager + 592, CARSLOTID_QUARTER);
-        HoodPart = RideInfo_GetPart(CarCustomizeManager + 592, CARSLOTID_HOOD);
+        WideBodyPart = (CarPart*)RideInfo_GetPart(manager->GetPreviewRideInfo(), CARSLOTID_WIDE_BODY);
+        QuarterPart = (CarPart*)RideInfo_GetPart(manager->GetPreviewRideInfo(), CARSLOTID_QUARTER);
+        HoodPart = (CarPart*)RideInfo_GetPart(manager->GetPreviewRideInfo(), CARSLOTID_HOOD);
 
         if (WideBodyPart)
         {
-            if (*((BYTE*)WideBodyPart + 5) >> 5)
+            if (WideBodyPart->GroupNumber_UpgradeLevel >> 5)
                 CarSlotID = CarCustomizeManager_TranslateToWidebodyLayoutSlotIfNecessary(CarSlotID);
         }
         if (QuarterPart && (CarSlotID == CARSLOTID_DECAL_LEFT_QUARTER || CarSlotID == CARSLOTID_DECAL_RIGHT_QUARTER))
@@ -68,7 +80,7 @@ DWORD* __fastcall CarCustomizeManager_GetLayoutPart(DWORD* CarCustomizeManager, 
                 NamePartialHash = bStringHash(NameBuf);
                 PartHash = bStringHash2("QUARTER", NamePartialHash);
                 
-                if (*(unsigned int*)QuarterPart == PartHash)
+                if (QuarterPart->PartNameHash == PartHash)
                 {
                     switch (CarSlotID)
                     {
@@ -98,7 +110,7 @@ DWORD* __fastcall CarCustomizeManager_GetLayoutPart(DWORD* CarCustomizeManager, 
                 NamePartialHash = bStringHash(NameBuf);
                 PartHash = bStringHash2("HOOD", NamePartialHash);
 
-                if (*(unsigned int*)HoodPart == PartHash)
+                if (HoodPart->PartNameHash == PartHash)
                 {
                     TheCarPart = CarPartDatabase_NewGetCarPart((DWORD*)_CarPartDB, CarTypeID, CARSLOTID_DECAL_HOOD, bStringHash2(LayoutID == 1 ? "DECAL_HOOD_RECT_MEDIUM" : "DECAL_HOOD_RECT_SMALL", NamePartialHash), 0, -1);
                     if (TheCarPart) return TheCarPart;
@@ -110,7 +122,7 @@ DWORD* __fastcall CarCustomizeManager_GetLayoutPart(DWORD* CarCustomizeManager, 
         TheCarPart = CarPartDatabase_NewGetFirstCarPart((DWORD*)_CarPartDB, CarTypeID, CarSlotID, 0, -1);
         for (int i = 1; TheCarPart; TheCarPart = CarPartDatabase_NewGetNextCarPart((DWORD*)_CarPartDB, TheCarPart, CarTypeID, CarSlotID, 0, -1))
         {
-            if (*((char*)TheCarPart + 4) == CarPartID)
+            if (((CarPart*)TheCarPart)->PartID == CarPartID)
             {
                 if (i == LayoutID)
                     return TheCarPart;
@@ -121,27 +133,15 @@ DWORD* __fastcall CarCustomizeManager_GetLayoutPart(DWORD* CarCustomizeManager, 
     return 0;
 }
 
-DWORD* __fastcall CarCustomizeManager_GetLayoutInSetup(DWORD* CarCustomizeManager, void *EDX_Unused, int slot)
+DWORD* __fastcall CarCustomizeManager_GetLayoutInSetup(CarCustomizeManager* manager, void* EDX_Unused, int slot)
 {
-    DWORD* LastSelPartInSetup; // edi
-    DWORD* SelPartInSetup; // esi
-    int SelPartSlot; // eax
+    if (slot < CARSLOTID_DECAL_HOOD || slot > CARSLOTID_WIDEBODY_DECAL_RIGHT_QUARTER)
+        return 0;
 
-    if (slot < CARSLOTID_DECAL_HOOD)
-        return 0;
-    if (slot > CARSLOTID_WIDEBODY_DECAL_RIGHT_QUARTER)
-        return 0;
-    LastSelPartInSetup = CarCustomizeManager + 18;
-    if ((DWORD*)CarCustomizeManager[18] == CarCustomizeManager + 18)
-        return 0;
-    SelPartInSetup = (DWORD*)CarCustomizeManager[18];
-    while (1)
+    for (SelectablePart* sp = manager->PartsInSetup.GetHead(); sp != manager->PartsInSetup.EndOfList(); sp = sp->GetNext())
     {
-        if (SelPartInSetup[3] == slot)
-            break;
-        SelPartInSetup = (DWORD*)*SelPartInSetup;
-        if (SelPartInSetup == LastSelPartInSetup)
-            return 0;
+        if (sp->field_0C == slot)
+            return (DWORD*)sp->ThePart;
     }
-    return (DWORD*)SelPartInSetup[2];
+    return 0;
 }

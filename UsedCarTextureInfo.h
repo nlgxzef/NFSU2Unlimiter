@@ -3,6 +3,8 @@
 #include "stdafx.h"
 #include "stdio.h"
 
+struct RideInfo;
+
 #define MaxPermTex 109 // original value: 69
 #define MaxTempTex 29 // original value: 69
 
@@ -47,7 +49,7 @@ typedef struct // total size: 0x2FC
 
 #pragma pack(pop)
 
-void GetUsedCarTextureInfo(UsedCarTextureInfo* info, DWORD* ride_info, int front_end_only, int engine); // Prototype so the compiler doesn't complain about the function being used before its definition
+void GetUsedCarTextureInfo(UsedCarTextureInfo* info, RideInfo* ride_info, int front_end_only, int engine); // Prototype so the compiler doesn't complain about the function being used before its definition
 
 int UsedCarTextureReplace(DWORD* UsedCarTextureTable, int NumberOfTextures, int SourceTextureHash, int DestinationTextureHash)
 {

@@ -3,45 +3,14 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
 #include "PartLink.h"
+#include "SlotOverride.h"
 #include "CarPart.h"
-#include "RidePhysicsInfoStruct.h"
 
-#pragma pack(push, 1)
-struct RideInfo
-{
-    int Type;
-    char InstanceIndex;
-    char HasDash;
-    char CanBeVertexDamaged;
-    char SkinType;
-    char _pad008[8];
-    RidePhysicsInfo mPhysics;
-    signed __int8 field_580;
-    unsigned __int8 HydraulicsLevel;
-    char _pad582[2];
-    unsigned int mCompositeSkinHash;
-    unsigned int mCompositeWheelHash;
-    unsigned int mCompositeSpinnerHash;
-    CarPart* mPartsTable[170];
-    char mPartsEnabled[170];
-    char _pad8E2[2];
-    CarPart* PreviewPart;
-    int field_8E8;
-    char _pad8EC[4];
-};
-#pragma pack(pop)
-
-static_assert(offsetof(RideInfo, mPhysics) == 0x10, "RideInfo::mPhysics");
-static_assert(offsetof(RideInfo, HydraulicsLevel) == 0x581, "RideInfo::HydraulicsLevel");
-static_assert(offsetof(RideInfo, mCompositeSkinHash) == 0x584, "RideInfo::mCompositeSkinHash");
-static_assert(offsetof(RideInfo, mPartsTable) == 0x590, "RideInfo::mPartsTable");
-static_assert(offsetof(RideInfo, mPartsEnabled) == 0x838, "RideInfo::mPartsEnabled");
-static_assert(offsetof(RideInfo, PreviewPart) == 0x8E4, "RideInfo::PreviewPart");
-static_assert(sizeof(RideInfo) == 0x8F0, "RideInfo size");
+#include "RideInfoStruct.h"
 
 bool HoodDecalsOnCustomHoods = true;
 
-void __declspec(naked) BuildRandomRideCodeCave()
+void __declspec(naked) RideInfo_BuildRandomRideCodeCave()
 {
 	_asm
 	{
@@ -259,7 +228,7 @@ void __fastcall RideInfo_UpdatePartsEnabled(RideInfo* ride_info, void* EDX_Unuse
         {
         case CARSLOTID_HYDRAULICS:
             if (TheCarPart)
-                ride_info->HydraulicsLevel = *((BYTE*)TheCarPart + 5) >> 5;
+                ride_info->HydraulicsLevel = ((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel >> 5;
             break;
 
         case CARSLOTID_FRONT_WHEEL:
@@ -476,7 +445,7 @@ void __fastcall RideInfo_UpdatePartsEnabled(RideInfo* ride_info, void* EDX_Unuse
             break;
        
         case CARSLOTID_WIDE_BODY:
-            if (TheCarPart && (TheCarPart1 = *((BYTE*)TheCarPart + 5), TheCarPart1 >> 5))
+            if (TheCarPart && (TheCarPart1 = ((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel, TheCarPart1 >> 5))
             {
                 KitNumber = TheCarPart1 & 0x1F;
 
@@ -611,6 +580,8 @@ void __fastcall RideInfo_UpdatePartsEnabled(RideInfo* ride_info, void* EDX_Unuse
                 ride_info->mPartsEnabled[ExtraAttachmentSlots[i]] = 1;
     }
 
+    SlotOverride_Resolve((DWORD*)ride_info);
+    SlotOverride_Apply((DWORD*)ride_info);
     PartLink_Resolve((DWORD*)ride_info);
     PartLink_ApplyVisibility((DWORD*)ride_info);
 }
@@ -623,9 +594,11 @@ void __fastcall RideInfo_SetPart(RideInfo* ride_info, void* EDX_Unused, int CarS
         ride_info->mPartsTable[CarSlotID] = (CarPart*)CarPartToSet;
 
         // Slots whose link the old part had and the new one drops may go back to unfiltered parts
+        SlotOverride_MarkReverts(PreviousPart, CarPartToSet);
         PartLink_MarkReverts((DWORD*)ride_info, PreviousPart, CarPartToSet);
         RideInfo_UpdatePartsEnabled(ride_info, EDX_Unused);
         PartLink_ClearReverts((DWORD*)ride_info);
+        SlotOverride_ClearReverts();
     }
 }
 

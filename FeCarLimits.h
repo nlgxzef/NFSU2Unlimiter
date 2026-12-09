@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "InGameFunctions.h"
+#include "CareerEventData.h"
 
 #define SAVE_REGS_EDX __asm\
 {\
@@ -54,15 +55,16 @@ struct FEOnlineCar : FETunedCar
 
 struct FECareerCar : FETunedCar
 {
-	int unk3[240];
+	int OwnedPartInventory[240];
 	BYTE unk4[4];
 
 	void ReserParams()
 	{
 		static auto _ReserParams = (void(__thiscall*)(void*))0x00503E70;
-		_ReserParams(this->unk3);
+		_ReserParams(this->OwnedPartInventory);
 	}
 };
+static_assert(offsetof(FECareerCar, OwnedPartInventory) == 0x434, "FECareerCar::OwnedPartInventory");
 
 struct FEPlayerCarDB
 {
@@ -118,13 +120,13 @@ int StockCarStage(FEStockCar* car)
 	char const* Name = GetCarTypeName(car->Type);
 	if (!Name || !Name[0]) return -1;
 
-	DWORD* Event = find_event_that_has_car_as_a_reward(bStringHash(Name));
+	CareerEventData* Event = find_event_that_has_car_as_a_reward(bStringHash(Name));
 
 	// No event awards it, so it is available from the start. That covers the starter cars and
 	// any add-on nothing in the career unlocks, and both belong at the top of the list.
 	if (!Event) return -1;
 
-	return (int)Event[55];
+	return Event->field_DC;
 }
 
 std::vector<FEStockCar> ExtraStockCars;
@@ -293,11 +295,8 @@ bool __fastcall IsCarStock(FEPlayerCarDB*, int, unsigned int hash)
 	return false;
 }
 
-__declspec(naked) void IsCarStockHook()
+void __declspec(naked) BeginCarCustomize_IsCarStockCodeCave()
 {
-	static constexpr auto hExit1 = 0x00552D8A;
-	static constexpr auto hExit2 = 0x00552D6C;
-
 	__asm
 	{
 		pushad;
@@ -307,9 +306,11 @@ __declspec(naked) void IsCarStockHook()
 		popad;
 
 		je notStock;
-		jmp hExit1;
+		push 0x00552D8A;
+		retn;
 	notStock:
-		jmp hExit2;
+		push 0x00552D6C;
+		retn;
 	}
 }
 
@@ -486,41 +487,38 @@ void __fastcall BuyCar(void* _this, int, unsigned int hash, unsigned int stockHa
 	careerCar->unk4[1] = 1;
 }
 
-__declspec(naked) void StartQuickRaceHook1()
+void __declspec(naked) RaceStarter_SetupPlayerCarsAndStuff_StartQuickRaceCodeCave1()
 {
-	static constexpr auto hExit = 0x00525FC1;
-
 	__asm
 	{
 		mov edx, [AllCarPointersData];
 
-		jmp hExit;
+		push 0x00525FC1;
+		retn;
 	}
 }
 
-__declspec(naked) void StartQuickRaceHook2()
+void __declspec(naked) RaceStarter_SetupPlayerCarsAndStuff_StartQuickRaceCodeCave2()
 {
-	static constexpr auto hExit = 0x00525FD3;
-
 	__asm
 	{
 		add edx, 04;
 		cmp eax, [AllCarPointersCount];
 
-		jmp hExit;
+		push 0x00525FD3;
+		retn;
 	}
 }
 
-__declspec(naked) void StartQuickRaceHook3()
+void __declspec(naked) RaceStarter_SetupPlayerCarsAndStuff_StartQuickRaceCodeCave3()
 {
-	static constexpr auto hExit = 0x00525FE2;
-
 	__asm
 	{
 		mov edi, [AllCarPointersData];
 		mov edi, [edi + eax * 4];
 
-		jmp hExit;
+		push 0x00525FE2;
+		retn;
 	}
 }
 
@@ -574,7 +572,7 @@ void InitFeCarLimits()
 	injector::MakeJMP(0x005162D0, GetCarFiltered_KeepEcx); // FEPlayerCarDB::GetCarFiltered (23 references)
 	injector::MakeJMP(0x00503510, GetCarRecordByHandle_KeepEcx); // FEPlayerCarDB::GetCarRecordByHandle (23 references)
 	injector::MakeJMP(0x00516360, IsCarStock_KeepEcx); // FEPlayerCarDB::IsCarStock (4 references)
-	injector::MakeJMP(0x00552D60, IsCarStockHook); // BeginCarCustomize
+	injector::MakeJMP(0x00552D60, BeginCarCustomize_IsCarStockCodeCave); // BeginCarCustomize
 	injector::MakeJMP(0x005034C0, GetStockCarByCarType_KeepEcx); // FEPlayerCarDB::GetStockCarByCarType
 	injector::MakeJMP(0x00503550, GetStockCarByHash_KeepEcx); // FEPlayerCarDB::GetStockCarByHandle
 	injector::MakeJMP(0x005036C0, GetFreeTunedCar_KeepEcx); // FEPlayerCarDB::FindEmptyTunedCarSlot
@@ -585,7 +583,7 @@ void InitFeCarLimits()
 	injector::MakeJMP(0x00503680, GetCurrentCareerCar_KeepEcx); // PlayerCareerState::GetCurrentCareerCar
 	injector::MakeJMP(0x005348E0, CreateCareerCar_KeepEcx); // FEPlayerCarDB::CareerCarChosen
 	injector::MakeJMP(0x00496050, BuyCar_KeepEcx); // UICareerCarLot::CommitTrade??
-	injector::MakeJMP(0x00525FBB, StartQuickRaceHook1); // RaceStarter::SetupPlayerCarsAndStuff
-	injector::MakeJMP(0x00525FCD, StartQuickRaceHook2);
-	injector::MakeJMP(0x00525FDB, StartQuickRaceHook3);
+	injector::MakeJMP(0x00525FBB, RaceStarter_SetupPlayerCarsAndStuff_StartQuickRaceCodeCave1); // RaceStarter::SetupPlayerCarsAndStuff
+	injector::MakeJMP(0x00525FCD, RaceStarter_SetupPlayerCarsAndStuff_StartQuickRaceCodeCave2);
+	injector::MakeJMP(0x00525FDB, RaceStarter_SetupPlayerCarsAndStuff_StartQuickRaceCodeCave3);
 }
