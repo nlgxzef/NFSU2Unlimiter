@@ -54,6 +54,8 @@ void __fastcall ChooseDecalScreen_RefreshHeader(ChooseDecalScreen* screen, void*
 	else
 	{
 		FEngSetInvisible_Pkg(screen->PackageName, CT_bStringHash("INITIAL_GROUP"));
+		FEngSetInvisible_Pkg(screen->PackageName, CT_bStringHash("PC_LTRIGGER_ICON"));
+		FEngSetInvisible_Pkg(screen->PackageName, CT_bStringHash("PC_RTRIGGER_ICON"));
 	}
 }
 
@@ -120,6 +122,36 @@ void __fastcall ChooseDecalScreen_ScrollInitials(ChooseDecalScreen* screen, void
 	ChooseDecalScreen_RefreshHeader(screen, EDX_Unused);
 }
 
+// The game's check uses the icon's own position, so the icon must not be inside a group in the FNG
+bool ChooseDecalScreen_IsIconClicked(ChooseDecalScreen* screen, DWORD icon_hash)
+{
+	return sub_52D100((DWORD*)FEngFindObject(screen->PackageName, icon_hash));
+}
+
+void ChooseDecalScreen_HandleMouseChanged(ChooseDecalScreen* screen, void* EDX_Unused)
+{
+	// Not ready yet, closing or a dialog is open
+	if (!screen->field_111 || screen->field_110 || FEngIsPackagePushed("GenericDialog_SMALL.fng")) return;
+
+	DWORD icon_hash;
+	int direction;
+	if (ChooseDecalScreen_IsIconClicked(screen, CT_bStringHash("PC_LTRIGGER_ICON")))
+	{
+		icon_hash = CT_bStringHash("PC_LTRIGGER_ICON");
+		direction = -1;
+	}
+	else if (ChooseDecalScreen_IsIconClicked(screen, CT_bStringHash("PC_RTRIGGER_ICON")))
+	{
+		icon_hash = CT_bStringHash("PC_RTRIGGER_ICON");
+		direction = 1;
+	}
+	else return;
+
+	ChooseDecalScreen_ScrollInitials(screen, EDX_Unused, direction);
+	FEngSetScript_Pkg(screen->PackageName, icon_hash, "BLINK", true);
+	MakeFrontendSound(direction < 0 ? 4 : 5, screen->SoundOwner); // same sounds as the scroll bar arrows
+}
+
 void __fastcall ChooseDecalScreen_NotificationMessage(ChooseDecalScreen* screen, void* EDX_Unused, DWORD message, DWORD* fe_obj, DWORD param1, DWORD param2)
 {
 	switch (message)
@@ -134,6 +166,10 @@ void __fastcall ChooseDecalScreen_NotificationMessage(ChooseDecalScreen* screen,
 	case CT_bStringHash("PAD_BUTTON1"):
 	case CT_bStringHash("PAD_BUTTON1_RELEASED"):
 		ChooseDecalScreen_ToggleColors_Game((DWORD*)screen);
+		break;
+	case CT_bStringHash("FEMSG_MOUSE_CHANGED"):
+		ChooseDecalScreen_NotificationMessage_Game((DWORD*)screen, message, fe_obj, param1, param2);
+		ChooseDecalScreen_HandleMouseChanged(screen, EDX_Unused);
 		break;
 	default:
 		ChooseDecalScreen_NotificationMessage_Game((DWORD*)screen, message, fe_obj, param1, param2);

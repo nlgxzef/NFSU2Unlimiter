@@ -8,6 +8,8 @@ void TexturePainter_PaintTireTexture(DWORD*, DWORD); // TexturePainter.h
 bool UseUnlimiterEmitter = 1;
 
 #define NUM_LICENSE_PLATE_TEXTURES 12
+#define LIGHT_TEXTURE_CACHE_SIZE 24
+#define LIGHT_TEXTURE_CHECK_FRAMES 60
 
 DWORD DefaultLicensePlateReplacementTextures[]
 {
@@ -44,6 +46,45 @@ struct CarRenderInfoExtra
 	float TimeBaseStart = 0.0f;
 
 	DWORD /*TextureInfo*/* pTireTextureInfo = nullptr;
+
+	// Headlight colours (0x00BBGGRR) for the left, right and centre headlights, set in CarRenderInfo_CreateCarLightFlares
+	DWORD HeadlightColour[3] = {};
+	// Brakelight colours (0x00BBGGRR) for the left and right brakelights, for the car's rear dynamic light
+	DWORD BrakelightColour[2] = {};
+
+	// Cop light groups (0 red, 1 blue, 2 white, 3 orange) as extra dynamic lights in the car's light pack, set up in CarRenderInfo_CreateCarLightFlares
+	DWORD CopLightColour[4] = {}; // first flare's tint of that group (0x00BBGGRR), 0 if the car has no flare of that group
+	int CopLightPhase[4] = {}; // coplightflicker2 colour index of that first flare
+	BYTE CopLights[4][0x68] = {}; // eDynamicLight entries (list node + light data), linked while the car's lights are set up
+	bool CopLightsLinked = false;
+
+	// Light state textures (CarRenderInfo_UpdateLightStateTextures): which ones are loaded, looked up again every LIGHT_TEXTURE_CHECK_FRAMES frames
+	DWORD LightTextureHashes[LIGHT_TEXTURE_CACHE_SIZE] = {};
+	bool LightTextureLoaded[LIGHT_TEXTURE_CACHE_SIZE] = {};
+	int NumLightTextures = 0;
+	unsigned int LightTextureCheckFrame = 0;
+
+	bool IsLightTextureLoaded(DWORD hash)
+	{
+		unsigned int Frame = *(unsigned int*)_eFrameCounter;
+		if (Frame - LightTextureCheckFrame >= LIGHT_TEXTURE_CHECK_FRAMES)
+		{
+			NumLightTextures = 0;
+			LightTextureCheckFrame = Frame;
+		}
+
+		for (int i = 0; i < NumLightTextures; i++)
+			if (LightTextureHashes[i] == hash) return LightTextureLoaded[i];
+
+		bool Loaded = GetTextureInfo(hash, 0, 0) != nullptr;
+		if (NumLightTextures < LIGHT_TEXTURE_CACHE_SIZE)
+		{
+			LightTextureHashes[NumLightTextures] = hash;
+			LightTextureLoaded[NumLightTextures] = Loaded;
+			NumLightTextures++;
+		}
+		return Loaded;
+	}
 
 	ReplacementTextureEntry LicensePlateReplacementTextureTable[NUM_LICENSE_PLATE_TEXTURES];
 

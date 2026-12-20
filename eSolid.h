@@ -80,4 +80,6 @@ struct eSolid : eSolidPlatInterface, bTNode<eSolid>
 	char Name[28];
 };static_assert(offsetof(eSolid, pTextureTable) == 0x2C, "eSolid::pTextureTable");
 static_assert(offsetof(eSolid, LightMaterialTable) == 0x3C, "eSolid::LightMaterialTable");
+static_assert(offsetof(eSolid, NumLightMaterials) == 0x1A, "eSolid::NumLightMaterials");
+static_assert(sizeof(eLightMaterialEntry) == 0x8, "eLightMaterialEntry size");
 

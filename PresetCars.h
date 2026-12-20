@@ -79,8 +79,8 @@ char PresetGroupNames[PARTLINK_MAX_PRESET_GROUPS][64] =
 #define MENU_STATES_ONLINE (MENU_STATE_ONLINE_MAIN_MENU | MENU_STATE_LAN_MAIN_MENU)
 #define MENU_STATES_CARSELECT (MENU_STATES_QUICKRACE | MENU_STATES_ONLINE)
 
-#define MSG_CARSELECT_PREV 0x5073EF13
-#define MSG_CARSELECT_NEXT 0xD9FEEC59
+#define MSG_CARSELECT_PREV CT_bStringHash("PAD_LTRIGGER")
+#define MSG_CARSELECT_NEXT CT_bStringHash("PAD_RTRIGGER")
 
 #define _carSelectCategory 0x7F444C
 #define _PresetCars        0x8A31E4
@@ -159,18 +159,6 @@ struct PresetCarOverride
 	char DisplayName[32];
 };
 
-#define PRESET_UNLOCK_NONE 0
-#define PRESET_UNLOCK_CODE 1
-#define PRESET_UNLOCK_EVENT 2
-#define PRESET_UNLOCK_STAGE 3
-
-// ThePlayerCareer, the same object the car lookups take as their this pointer.
-#define _ThePlayerCareer 0x0083AD90
-#define PlayerCareerState_CurrentStage *(int*)(_ThePlayerCareer + 0x71E4)
-
-bool(__thiscall* PlayerCareerState_HasCompletedEvent)(DWORD* This, DWORD EventHandle)
-= (bool(__thiscall*)(DWORD*, DWORD))0x500B80;
-
 // The game's cheat table: a pointer and a count it is happy for us to read.
 #define _gEasterEggs 0x865930
 
@@ -221,7 +209,7 @@ bool PresetUnlockSatisfied(int Condition, const char* Value)
 		if (UnlockSponsorCarsWithoutCheats) return true;
 		if (!Value || !Value[0]) return false;
 
-		return PlayerCareerState_HasCompletedEvent((DWORD*)_ThePlayerCareer, bStringHash((char*)Value));
+		return PlayerCareerState_HasCompletedEvent((DWORD*)ThePlayerCareer, bStringHash((char*)Value));
 
 	case PRESET_UNLOCK_STAGE:
 		// UnlockValue is a stage number: the car appears once the player has reached past it.
@@ -778,7 +766,6 @@ int PresetRedirectCallsTo(DWORD Target, T Replacement)
 // The player 1 car collection. Every lookup in the game that works passes this; the ecx captured
 // at the 0x552DBB patch site is something else, and a crash log caught it as 0x001AFF64, a stack
 // address, which then made CreateNewTunedCarFromDataAtSlot walk the collection from there.
-#define _FEPlayerCarDBPlayer1 0x0083AD90
 
 DWORD* __stdcall CreateTunedCarFromPresetCar(DWORD* FEPlayerCarDBFromEcx, DWORD SlotNameHash)
 {
@@ -904,10 +891,10 @@ void __declspec(naked) RaceStarter_SetupPlayerCarsAndStuff_FindPresetCarWhenTuni
 
 // 0x4B2855 tail of UIQRCarSelect::UpdateUI. The game only knows its own categories and
 // falls back to the "Stock cars" label for anything else, so relabel and show the preset name.
-#define hashof_carselect_category_label 0x3E81DE59
-#define hashof_OL_CarMode_Group         0x2043ABA0
-#define hashof_racemode                 0x6578FB3F
-#define hashof_racemodevalue            0xA9205BD8
+#define hashof_carselect_category_label CT_bStringHash("PC_FILTERTYPE")
+#define hashof_OL_CarMode_Group         CT_bStringHash("OL_CARMODE_GROUP")
+#define hashof_racemode                 CT_bStringHash("RACEMODE")
+#define hashof_racemodevalue            CT_bStringHash("RACEMODE_DATA")
 
 #define OffsetOfCurrentSelectedCar 0x58 // UIQRCarSelect.currentSelectedCar
 #define OffsetOfEntrySlotHash      0x920

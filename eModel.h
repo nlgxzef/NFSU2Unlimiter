@@ -38,6 +38,7 @@ struct eModel : bTNode<eModel>
         this->NumReplacementTextures = num_textures;
 	}
 };
+static_assert(offsetof(eModel, Solid) == 0xC, "eModel::Solid");
 
 void __fastcall eModel_ReplaceLightMaterial(eModel* deze, void* EDX_Unused, int NameHash, int LightMaterial)
 {

@@ -2,6 +2,7 @@
 #include "stdio.h"
 #include <string>
 #include <windows.h>
+#include <d3d9.h>
 #include "includes\injector\injector.hpp"
 #include "includes\ini.h"
 
@@ -9,14 +10,24 @@ using namespace std;
 
 int CarCount, ReplacementCar, CarArraySize, CarPartCount, CarPartPartsTableSize, TrafficCarCount, TheCounter;
 BYTE CarCountByte; // CarCount clamped to a byte
-bool PresetCarsInCustomize, PresetCarsInQuickRace, PresetCarsInOnline, ShowPresetNames, UnlockSponsorCarsWithoutCheats, SeparateRims, AnySizeWheelComposite;
+bool PresetCarsInCustomize, PresetCarsInQuickRace, PresetCarsInOnline, ShowPresetNames, UnlockSponsorCarsWithoutCheats, SeparateRims, AnySizeWheelComposite, AnySizeSkinComposite, KeepDamageAfterActionCameras, HideVinylsWithoutTexture;
+int SingularLightGlow; // 0 off, 1 a glow for each light, 2 also a projection for each headlight, 3 also player 1's rear lights in the road's shader
 bool CopCarsCategory, TrafficCarsCategory, ShowCarNamesEverywhere, ShowDebugCarCustomize;
-bool CarRenderInfoRenderRewrite, RenderRewriteFullWheelCamber, RenderRewriteCamberPushDownFromCamber, RenderRewriteBrakeCamberOnCopy, RenderRewriteWheelPivotUsesFallbackWidth, RenderRewriteStockMirrorsPerDoor, RenderRewriteNoDamagedPartAlloc, RenderRewriteFastAllPieces, RenderRewriteNoEdgeOnTireLOD;
+bool CarRenderInfoRenderRewrite, RenderRewriteFullWheelCamber, RenderRewriteCamberPushDownFromCamber, RenderRewriteBrakeCamberOnCopy, RenderRewriteWheelPivotUsesFallbackWidth, RenderRewriteStockMirrorsPerDoor, RenderRewriteNoDamagedPartAlloc, RenderRewriteFastAllPieces, RenderRewriteNoEdgeOnTireLOD, UnpaintedRimsUseStockMaterials;
 
-bool AllNewCarsInitiallyUnlocked, AllNewCarsCanBeDrivenByAI, DisappearingWheelsFix, ExpandMemoryPools, AddOnOpponentsPartsFix, WorldCrashFixes, EnableFNGFixes, CabinNeonFix, CFDoorsFix, RaceEngageDialogFix, RandomNameHook, ExtendFeCarLimits, DisableTextureReplacement, DisableMaterialBasedReplacement, DisableLightFlareColors, DisableExhaustFlameAndTireSmoke, ExportCameraInfoIni, StreamingTrafficCarManagerFix, NOSGaugeColorFromExhaustFlame, PlayerTrafficCarFix, DisableExtraPositionMarkers;
+bool AllNewCarsInitiallyUnlocked, AllNewCarsCanBeDrivenByAI, DisappearingWheelsFix, ExpandMemoryPools, AddOnOpponentsPartsFix, WorldCrashFixes, EnableFNGFixes, CabinNeonFix, CFDoorsFix, RaceEngageDialogFix, RandomNameHook, ExtendFeCarLimits, DisableTextureReplacement, DisableMaterialBasedReplacement, DisableLightFlareColors, DisableExhaustFlameAndTireSmoke, ExportCameraInfoIni, StreamingTrafficCarManagerFix, NOSGaugeColorFromExhaustFlame, PlayerTrafficCarFix, DisableExtraPositionMarkers, LightMaterialCrashFix, ScalingLightFix, ForceLightsOnInFE, LightTextureSwapInFE;
 
 BYTE RandomlyChooseableCarConfigsNorthAmerica[256], RandomlyChooseableCarConfigsRestOfWorld[256], RandomlyChooseableSUVs[256], CarLotUnlockData[256] = { 0 };
-int UnlockedAtBootQuickRaceNorthAmerica[256], UnlockedAtBootQuickRaceRestOfWorld[256], PerfConfigTables[512];
+int UnlockedAtBootQuickRaceNorthAmerica[256], UnlockedAtBootQuickRaceRestOfWorld[256];
+
+// One table of performance setups per car, in the same order as the cars
+struct PerfConfigTableEntry
+{
+	int NumConfigs;
+	struct PerformanceConfig* Configs;
+};
+#define MAX_PERF_CONFIG_TABLES 256
+PerfConfigTableEntry PerfConfigTables[MAX_PERF_CONFIG_TABLES]; // the game's own array holds 46
 int RandomCarCount, RandomSUVCount, CarTypeID_Temp, CarTypeHash_Temp, CarOriginResultTemp, LinkLicensePlateToTrunk_Temp, ForceLightFlaresOn, FilterDecalsByInitials;
 
 char AttachmentNameBuf[64];
@@ -38,6 +49,8 @@ char AttachmentNameBuf[64];
 #include "CarCustomizeManager.h"
 #include "CustomizationScreenManager.h"
 #include "SelectCarCameraMover.h"
+#include "CubicCameraMover.h"
+#include "HeadlightProjection.h"
 #include "GarageMainScreen.h"
 #include "PlayerCareerState.h"
 #include "StarGazerGuide.h"
@@ -74,13 +87,14 @@ char AttachmentNameBuf[64];
 #include "CustomHUD_Browser.h"
 #include "FeCarLimits.h"
 #include "PresetCars.h"
+#include "UnlockSystem.h"
 #include "Helpers.h"
 #include "CarSoundTuner.h"
 #include "BigFileVFS.h"
 #include "EngineSFXGuard.h"
 #include "AIEngineBank.h"
 #include "UnlimiterData.h"
-#include "CodeCaves.h"
+#include "TrackLoader.h"
 #include "Game.h"
 #include "NetCarData.h"
 #include "ExtraPositionMarkers.h"
@@ -103,20 +117,25 @@ int Init()
 		mINI_ReadInteger(Settings, "Main", "EnableRandomNameHook", 1)) != 0;
 	SeparateRims = mINI_ReadInteger(Settings, "Main", "SeparateRims", 1) != 0;
 	AnySizeWheelComposite = mINI_ReadInteger(Settings, "Main", "AnySizeWheelComposite", 1) != 0;
+	AnySizeSkinComposite = mINI_ReadInteger(Settings, "Main", "AnySizeSkinComposite", 1) != 0;
 
 	// Fixes
 	DisappearingWheelsFix = mINI_ReadInteger(Settings, "Fixes", "DisappearingWheelsFix", 1) != 0;
+	LightMaterialCrashFix = mINI_ReadInteger(Settings, "Fixes", "LightMaterialCrashFix", 0) != 0;
+	ScalingLightFix = mINI_ReadInteger(Settings, "Fixes", "ScalingLightFix", 0) != 0;
+	ForceLightsOnInFE = mINI_ReadInteger(Settings, "Misc", "ForceLightsOnInFE", 0) != 0;
+	LightTextureSwapInFE = mINI_ReadInteger(Settings, "Misc", "LightTextureSwapInFE", 1) != 0;
 	WorldCrashFixes = mINI_ReadInteger(Settings, "Fixes", "WorldCrashFixes", 1) != 0;
 	CabinNeonFix = mINI_ReadInteger(Settings, "Fixes", "CabinNeonFix", 1) != 0;
 	CFDoorsFix = mINI_ReadInteger(Settings, "Fixes", "CarbonFiberDoorsFix", 1) != 0;
 	RaceEngageDialogFix = mINI_ReadInteger(Settings, "Fixes", "RaceEngageDialogFix", 1) != 0;
 	EnableFNGFixes = mINI_ReadInteger(Settings, "Fixes", "FNGFix", 0) != 0;
 	StreamingTrafficCarManagerFix = mINI_ReadInteger(Settings, "Fixes", "StreamingTrafficCarManagerFix", 0) != 0;
-	AccumulateTireOffsets = mINI_ReadInteger(Settings, "Fixes", "AccumulateTireOffsets", 1) != 0;
 	HiddenSpecialtiesInGarage = ParseHiddenSpecialties(mINI_ReadString(Settings, "Fixes", "HideSpecialtiesInGarage", "0"));
 	EngineSFXGuard = mINI_ReadInteger(Settings, "Fixes", "EngineSFXGuard", 1) != 0;
 	AIEngineBankFix = mINI_ReadInteger(Settings, "Fixes", "AIEngineBankFix", 1) != 0;
 	PlayerTrafficCarFix = mINI_ReadInteger(Settings, "Fixes", "PlayerTrafficCarFix", 1) != 0;
+	KeepDamageAfterActionCameras = mINI_ReadInteger(Settings, "Fixes", "KeepDamageAfterActionCameras", 1) != 0;
 
 	// Sound
 	CarSoundTunerEnabled = mINI_ReadInteger(Settings, "Sound", "CarSoundTuner", 1) != 0;
@@ -132,9 +151,11 @@ int Init()
 	AddOnOpponentsPartsFix = mINI_ReadInteger(Settings, "Misc", "ForceStockPartsOnAddOnOpponents", 0) != 0;
 	ExtendFeCarLimits = mINI_ReadInteger(Settings, "Misc", "ExtendFeCarLimits", 1) != 0;// Doubles the amount of stock and tuned cars a player can have in a profile.
 	StaticCameraGenericFallback = mINI_ReadInteger(Settings, "Misc", "StaticCameraGenericFallback", 1) != 0;
+	SingularLightGlow = mINI_ReadInteger(Settings, "Misc", "SingularLightGlow", 1);
 	SortStockCarsByStage = mINI_ReadInteger(Settings, "Misc", "SortStockCarsByStage", 0) != 0;
 	FilterDecalsByInitials = Clamp(mINI_ReadInteger(Settings, "Misc", "FilterDecalsByInitials", 1), 0, 2);
 	HoodDecalsOnCustomHoods = mINI_ReadInteger(Settings, "Misc", "HoodDecalsOnCustomHoods", 1) != 0;
+	HideVinylsWithoutTexture = mINI_ReadInteger(Settings, "Misc", "HideVinylsWithoutTexture", 1) != 0;
 	NOSGaugeColorFromExhaustFlame = mINI_ReadInteger(Settings, "Misc", "NOSGaugeColorFromExhaustFlame", 1) != 0;
 	GarageShowsOwnedPartsOnly = mINI_ReadInteger(Settings, "Misc", "GarageShowsOwnedPartsOnly", 0) != 0;
 	ShowDebugCarCustomize = mINI_ReadInteger(Settings, "Misc", "ShowDebugCarCustomize", 0) != 0;
@@ -160,6 +181,7 @@ int Init()
 	RenderRewriteNoDamagedPartAlloc = mINI_ReadInteger(Settings, "CarRenderInfoRenderRewrite", "NoDamagedPartAlloc", 1) != 0;
 	RenderRewriteNoEdgeOnTireLOD = mINI_ReadInteger(Settings, "CarRenderInfoRenderRewrite", "NoEdgeOnTireLOD", 1) != 0;
 	RenderRewriteFastAllPieces = mINI_ReadInteger(Settings, "CarRenderInfoRenderRewrite", "RenderAllModelsOnFast", 1) != 0;
+	UnpaintedRimsUseStockMaterials = mINI_ReadInteger(Settings, "CarRenderInfoRenderRewrite", "UnpaintedRimsUseStockMaterials", 1) != 0;
 
 	// Preset Cars
 	PresetCarsInCustomize = mINI_ReadInteger(Settings, "PresetCars", "EnableInCustomize", mINI_ReadInteger(Settings, "SponsorCars", "EnableInCustomize", 0)) != 0;
@@ -198,20 +220,54 @@ int Init()
 	}
 
 	// Fix Performance Config
-	injector::WriteMemory(0x59945D, PerfConfigTables + 1, true); // LoaderPerformanceConfigChunk
-	injector::WriteMemory(0x59A457, PerfConfigTables + 1, true); // GetMinMaxPerformanceMeasure
-	injector::WriteMemory(0x59A460, PerfConfigTables + 1, true); // GetMinMaxPerformanceMeasure
-	injector::WriteMemory(0x5B69CF, PerfConfigTables + 1, true); // RidePhysicsInfo::GetPerformanceMeasure
-	injector::WriteMemory(0x5B6B41, PerfConfigTables + 1, true); // RidePhysicsInfo::MatchPerformance
-	injector::WriteMemory(0x5B6BA8, PerfConfigTables + 1, true); // RidePhysicsInfo::MatchPerformance
+	injector::WriteMemory(0x59945D, &PerfConfigTables[0].Configs, true); // LoaderPerformanceConfigChunk
+	injector::WriteMemory(0x59A457, &PerfConfigTables[0].Configs, true); // GetMinMaxPerformanceMeasure
+	injector::WriteMemory(0x59A460, &PerfConfigTables[0].Configs, true); // GetMinMaxPerformanceMeasure
+	injector::WriteMemory(0x5B69CF, &PerfConfigTables[0].Configs, true); // RidePhysicsInfo::GetPerformanceMeasure
+	injector::WriteMemory(0x5B6B41, &PerfConfigTables[0].Configs, true); // RidePhysicsInfo::MatchPerformance
+	injector::WriteMemory(0x5B6BA8, &PerfConfigTables[0].Configs, true); // RidePhysicsInfo::MatchPerformance
 	injector::WriteMemory(0x59A46E, PerfConfigTables, true); // GetMinMaxPerformanceMeasure
 	injector::WriteMemory(0x5B6B33, PerfConfigTables, true); // RidePhysicsInfo::MatchPerformance
 	injector::WriteMemory(0x5B6B99, PerfConfigTables, true); // RidePhysicsInfo::MatchPerformance
-	injector::WriteMemory(0x59946E, PerfConfigTables + 511, true); // LoaderPerformanceConfigChunk
-	injector::MakeJMP(0x5994BB, LoaderPerformanceConfigChunk_PerformanceConfigFixCodeCave, true); // LoaderPerformanceConfigChunk, Fill up empty space by copying the values over to work around the crash
+	injector::WriteMemory(0x59946E, &PerfConfigTables[MAX_PERF_CONFIG_TABLES].Configs, true); // LoaderPerformanceConfigChunk, end of the array
+	injector::MakeJMP(0x5994BB, LoaderPerformanceConfigChunk_PerformanceConfigFixCodeCave, true); // LoaderPerformanceConfigChunk, Cars without a table in the file reuse the loaded ones
 
 	// Fix Invisible Wheels
 	if (DisappearingWheelsFix) injector::WriteMemory<BYTE>(0x60c5a9, 0x01, true); // CarPartCuller::CullParts
+
+	// (Attempt to) fix a crash with replacing light materials on a missing model
+	if (LightMaterialCrashFix) injector::MakeJMP(0x48D860, eModel_ReplaceLightMaterial, true); // eModel::ReplaceLightMaterial
+
+	// Light the scaled tires, spinners and brakes without their scale
+	if (ScalingLightFix)
+	{
+		// CarRenderInfo::Render
+		injector::MakeCALL(0x6286D7, elCloneLightContext_Unscaled, true); // tire FL
+		injector::MakeCALL(0x62955E, elCloneLightContext_Unscaled, true); // spinner FL
+		injector::MakeCALL(0x62A036, elCloneLightContext_Unscaled, true); // tire FR
+		injector::MakeCALL(0x62AB1F, elCloneLightContext_Unscaled, true); // spinner FR
+		injector::MakeCALL(0x62B5FB, elCloneLightContext_Unscaled, true); // tire RR
+		injector::MakeCALL(0x62C127, elCloneLightContext_Unscaled, true); // spinner RR
+		injector::MakeCALL(0x62CFCD, elCloneLightContext_Unscaled, true); // tire RL
+		injector::MakeCALL(0x62DE7D, elCloneLightContext_Unscaled, true); // spinner RL
+		injector::MakeCALL(0x62EB16, elCloneLightContext_Unscaled, true); // brake FL
+		injector::MakeCALL(0x62F277, elCloneLightContext_Unscaled, true); // brake FR
+		injector::MakeCALL(0x62FA3E, elCloneLightContext_Unscaled, true); // brake RR
+		injector::MakeCALL(0x630498, elCloneLightContext_Unscaled, true); // brake RL
+
+		// CarRenderInfo::RenderFast
+		injector::MakeCALL(0x61875D, elCloneLightContext_Unscaled, true); // tire FL
+		injector::MakeCALL(0x619156, elCloneLightContext_Unscaled, true); // tire FR
+		injector::MakeCALL(0x619C11, elCloneLightContext_Unscaled, true); // tire RR
+		injector::MakeCALL(0x61AAC1, elCloneLightContext_Unscaled, true); // tire RL
+	}
+
+	// Draw the light flares on front end cars all the time, not only while browsing headlights
+	if (ForceLightsOnInFE)
+	{
+		injector::WriteMemory<BYTE>(0x61ACE0, 0xB8, true); // RenderFEFlares: mov eax, 1 instead of reading RenderFECarFlares
+		injector::WriteMemory<int>(0x61ACE1, 1, true);
+	}
 
 	// Disable Tire Mask Rendering
 	injector::MakeRangedNOP(0x62DEB9, 0x62DEBF, true); // CarRenderInfo::Render
@@ -285,6 +341,7 @@ int Init()
 	injector::MakeRangedNOP(0x55CECD, 0x55CEDE, true); // ChoosePaintScreen::StopBrowsingPaints, Disable vanilla anim thingy
 	injector::MakeCALL(0x5635D0, ChoosePaintScreen_StartBrowsingPaints, true); // ChoosePaintScreen::NotificationMessage
 	injector::MakeCALL(0x563CA1, ChoosePaintScreen_StartBrowsingPaints, true); // ChoosePaintScreen::Setup
+	injector::MakeCALL(0x563B78, CarCustomizeManager_AddPaintDatumToSetup, true); // ChoosePaintScreen::NotificationMessage
 	injector::MakeCALL(0x5638D5, ChoosePaintScreen_StopBrowsingPaints, true);  // ChoosePaintScreen::NotificationMessage
 	injector::MakeCALL(0x563AE6, ChoosePaintScreen_StopBrowsingPaints, true);  // ChoosePaintScreen::NotificationMessage
 	injector::MakeCALL(0x563B81, ChoosePaintScreen_StopBrowsingPaints, true);  // ChoosePaintScreen::NotificationMessage
@@ -466,6 +523,9 @@ int Init()
 	injector::WriteMemory<BYTE>(0x55CE85, 0, true); // PAINT_ENGINE
 	injector::WriteMemory<BYTE>(0x55CE88, 0, true); // PAINT_EXHAUST
 	injector::WriteMemory<BYTE>(0x55CE89, 0, true); // PAINT_AUDIO
+	injector::WriteMemory<BYTE>(0x55CE87, 0, true); // PAINT_BRAKE
+	injector::WriteMemory<BYTE>(0x55CE8A, 0, true); // PAINT_RIM
+	injector::WriteMemory<BYTE>(0x55CE8B, 0, true); // PAINT_SPINNER
 		
 	// Apply attributes by hooking CarRenderInfo functions
 	injector::MakeCALL(0x639091, CarRenderInfo_UpdateWheelYRenderOffset, true); // CarRenderInfo::CarRenderInfo
@@ -473,7 +533,7 @@ int Init()
 	injector::MakeCALL(0x61ACD0, CarRenderInfo_RenderNeon, true); // RenderFrontEndCarNeon
 	injector::MakeCALL(0x61B26E, CarRenderInfo_RenderNeon, true); // RenderCarNeon
 	//injector::MakeJMP(0x61548A, CarRenderInfoAttributesCodeCave, true); // CarRenderInfo::UpdateCarReplacementTextures
-	injector::MakeJMP(0x6304C4, CarRenderInfo_Render_ShowEngineAttrCodeCave, true); // CarRenderInfo::Render
+	injector::MakeJMP(0x6304C4, CarRenderInfo_Render_ShowEngineAttrCodeCave, true); // CarRenderInfo::Render, also swaps back to the body kit stance matrix
 
 	// CarRenderInfoExtra
 	hb_CarRenderInfo_ctor.fun = injector::MakeCALL(0x63A5DE, CarRenderInfo_ctor_Hook, true).get(); // Car::InitRenderInfo
@@ -495,7 +555,7 @@ int Init()
 	injector::MakeCALL(0x5322AF, RideInfo_SyncVisualPartsWithPhysics_Hook, true); // RaceStarter::MatchAICarPerformanceToPlayer
 	injector::MakeCALL(0x639CF4, RideInfo_SyncVisualPartsWithPhysics_Hook, true); // RideInfo::RebuildPhysicsInfo
 	// Camber
-	injector::MakeCALL(0x6270C7, RidePhysicsInfo_GetCamberPercent, true); // CarRenderInfo::Render
+	injector::MakeCALL(0x6270C7, CarRenderInfo_Render_RearCamberCodeCave, true); // CarRenderInfo::Render (front camber, and rear wheels on copies)
 	injector::MakeCALL(0x617554, RidePhysicsInfo_GetCamberPercent, true); // CarRenderInfo::RenderFast
 
 	// Custom cost
@@ -511,7 +571,33 @@ int Init()
 	injector::MakeCALL(0x528477, StarGazerGuide_GetNumberOfStars, true); // StarGazerGuide::NotifyVisualRatingChange
 
 	// Fix tire skids (WIP)
-	injector::MakeJMP(0x5B4DC0, RidePhysicsInfo_RebuildPhysicsInfo, true); // 4 references
+	injector::MakeCALL(0x5B4DFC, CompleatCarPhysicsInfo_BuildCarPhysicsInfo_Hook, true); // RidePhysicsInfo::RebuildPhysicsInfo
+
+	// Rim paint: paint the front and rear rim and spinner models, and put the stock materials back on unpainted ones (UnpaintedRimsUseStockMaterials)
+	injector::MakeJMP(0x627774, CarRenderInfo_Render_PaintRimsCodeCave, true); // CarRenderInfo::Render
+	injector::MakeJMP(0x617940, CarRenderInfo_RenderFast_PaintRimsCodeCave, true); // CarRenderInfo::RenderFast
+	injector::MakeJMP(0x62E008, CarRenderInfo_Render_UnpaintCalipersCodeCave, true); // CarRenderInfo::Render, same for calipers
+	injector::MakeJMP(0x624C0A, CarRenderInfo_Render_UnpaintExhaustTipCodeCave, true); // CarRenderInfo::Render, same for exhaust tips
+
+	// 4-colour vinyls: purple drives the 4th remap colour
+	injector::MakeCALL(0x61DBD7, CompositeSkin_GetVinylRemap, true); // CompositeSkin(RideInfo*), REMAP
+	injector::MakeCALL(0x612159, CompositeSkin_BlendVinylColours, true); // CompositeSkin32
+	injector::MakeCALL(0x612671, CompositeSkin_BlendVinylColours, true); // CompositeSkin (8-bit)
+	injector::MakeCALL(0x6128AB, CompositeSkin_BlendVinylColours, true); // CompositeSkin (8-bit)
+
+	// AnySizeSkinComposite scales vinyls of other sizes than the skin; without it, they are refused
+	injector::MakeCALL(0x61DDE4, CompositeSkin8_AnySize, true); // CompositeSkin(RideInfo*)
+	injector::MakeCALL(0x61DDF0, CompositeSkin32_AnySize, true); // CompositeSkin(RideInfo*)
+
+	// Player::ClearZone repairs the player's car (CarDamage::SetDamageToZero) and turns its visible damage off
+	// when a jump or ICE camera zone (action camera) ends; skip both calls.
+	// Collision::CheckForWildCollision counts on that repair and breaks the whole car (CarDamage::SetDamageToFull)
+	// for its crash camera; skip that too, so only the damage from the hits stays.
+	if (KeepDamageAfterActionCameras)
+	{
+		injector::WriteMemory<WORD>(0x5FFEDE, 0x0DEB, true); // jmp short 0x5FFEED
+		injector::MakeNOP(0x5A0124, 5, true); // Collision::CheckForWildCollision
+	}
 
 	// Fix rear rims
 	if (SeparateRims)
@@ -520,7 +606,6 @@ int Init()
 		injector::MakeCALL(0x63205D, GetTempCarSkinTextures, true); // GetUsedCarTextureInfo
 		injector::WriteMemory<DWORD>(0x6336BE, 0x608, true); // LoadedWheel::LoadedWheel, Separate rear rims and fix them in game
 		injector::WriteMemory(0x79CA80, &ChooseRimBrand_NotificationMessage, true); // ChooseRimBrand::NotificationMessage, add messages for "Same As" options
-		injector::MakeJMP(0x6277FD, CarRenderInfo_Render_RearWheelLightMaterialCodeCave, true); // CarRenderInfo::Render
 
 		injector::MakeJMP(0x61C280, RideInfo_SetCompositeNameHash, true); // RideInfo::SetCompositeNameHash, 16 references
 		injector::MakeJMP(0x6274CE, CarRenderInfo_Render_RearSpinnerCodeCave, true); // CarRenderInfo::Render, draw spinners when only the rear rims have them
@@ -612,6 +697,7 @@ int Init()
 	{
 		injector::MakeCALL(0x621079, CarRenderInfo_UpdateLightStateTextures, true); // CarRenderInfo::Render
 		injector::MakeJMP(0x633FC1, CarRenderInfo_UpdateCarReplacementTextures, true); // CarRenderInfo::RethinkDamage
+		injector::MakeJMP(0x633F19, CarDamage_RethinkDamage_DamageZonesCodeCave, true); // CarDamage::RethinkDamage, damage zone textures
 		injector::MakeCALL(0x63873D, CarRenderInfo_UpdateCarReplacementTextures, true); // CarRenderInfo::ctor
 		injector::MakeCALL(0x633608, GetUsedCarTextureInfo, true); // LoadedSkin::ctor
 		injector::MakeCALL(0x636855, GetUsedCarTextureInfo, true); // CarRenderInfo::SwitchSkin
@@ -673,15 +759,50 @@ int Init()
 		}
 	}
 
+	// Body kit RIDE_HEIGHT, EXTRA_PITCH, REFLECTION_OFFSET, EXTRA_REAR_TIRE_OFFSET and tire radius in the game's own Render
+	injector::MakeJMP(0x62132C, CarRenderInfo_Render_BodyKitStanceCodeCave, true); // CarRenderInfo::Render
+	injector::MakeJMP(0x62700E, CarRenderInfo_Render_WheelMatrixCodeCave, true); // CarRenderInfo::Render, tires and brakes
+	injector::MakeRangedNOP(0x620ED2, 0x620ED9, true);
+	injector::MakeJMP(0x620ED2, CarRenderInfo_Render_ReflectionOffsetCodeCave, true); // CarRenderInfo::Render
+	CarRenderInfo_Render_InstallWheelDrawHooks(); // CarRenderInfo::Render, tires, spinners and brakes
+	injector::MakeCALL(0x453B44, CubicCameraMover_Update_RideHeightCodeCave, true); // CubicCameraMover::Update, the driving camera follows the body's height
+
 	if (!DisableLightFlareColors)
 	{
 		injector::MakeCALL(0x6389D6, CarRenderInfo_CreateCarLightFlares, true); // CarRenderInfo::CarRenderInfo
+		if (!SingularLightGlow) injector::MakeCALL(0x615616, CarRenderInfo_RenderTextureHeadlights, true); // RenderCarsTexturedHeadlights
+		injector::MakeCALL(0x6317DF, CarRenderInfo_UpdateCarDynamicLights, true); // RenderCars
+		injector::MakeCALL(0x631979, CarRenderInfo_UpdateCarDynamicLights, true); // RenderCars
+		injector::MakeCALL(0x63A5F8, CarRenderInfo_InitCarDynamicLights, true); // Car::InitRenderInfo
+		injector::MakeCALL(0x63A61B, CarRenderInfo_CloseCarDynamicLights, true); // Car::CloseRenderInfo
+		injector::MakeCALL(0x5BDC20, GetHeadLightColour, true); // projected headlight (road shader)
+		injector::MakeCALL(0x5C2E58, eUpdateHeadlightCamera_CreateLookAtMatrix, true); // eUpdateHeadlightCamera, projected headlight moves to the working side
 
 		injector::MakeCALL(0x61AD6C, CarRenderInfo_RenderFlaresOnCar, true); // RenderFEFlares
 		injector::MakeCALL(0x61AFE1, CarRenderInfo_RenderFlaresOnCar, true); // RenderFlares
 		injector::MakeCALL(0x61B1A2, CarRenderInfo_RenderFlaresOnCar, true); // RenderFlares
 
 		hb_eRenderLightFlare.fun = injector::MakeJMP(0x6159DE, CarRenderInfo_RenderFlaresOnCar_RenderLightFlareCodeCave, true).get(); // CarRenderInfo::RenderFlaresOnCar
+	}
+
+	// A glow on the road for each headlight and brakelight
+	if (SingularLightGlow)
+	{
+		injector::MakeNOP(0x615606, 2, true); // RenderCarsTexturedHeadlights, also for cars without their headlights on
+		injector::MakeCALL(0x615616, CarRenderInfo_RenderSingularLightGlow, true); // RenderCarsTexturedHeadlights
+
+		if (SingularLightGlow >= 2)
+		{
+			// A projection for each headlight on the road and the world
+			injector::MakeCALL(0x5C2E58, eUpdateHeadlightCamera_CreateLookAtMatrix_SingularLightGlow, true); // eUpdateHeadlightCamera
+			injector::MakeNOP(0x5CF7C3, 6, true);
+			injector::MakeCALL(0x5CF7C3, eFlushTextureBucketList_DrawIndexedPrimitiveCodeCave, true); // eFlushTextureBucketList
+			injector::MakeNOP(0x5CF866, 6, true);
+			injector::MakeCALL(0x5CF866, eFlushTextureBucketList_DrawPrimitiveUPCodeCave, true); // eFlushTextureBucketList
+
+			// Player 1's brakelights and reverse lights in the same shader
+			if (SingularLightGlow >= 3) injector::MakeJMP(0x5D6B81, GrandSceneryCullInfo_StuffScenery_RearLightsCodeCave, true); // GrandSceneryCullInfo::StuffScenery
+		}
 	}
 
 	if (!DisableExhaustFlameAndTireSmoke)
@@ -763,6 +884,9 @@ int Init()
 		injector::MakeCALL(0x63169E, CarRenderInfo_Render, true);     // RenderCarReflections
 		injector::MakeCALL(0x631881, CarRenderInfo_Render, true);     // RenderCars
 		injector::MakeCALL(0x6318E5, CarRenderInfo_RenderFast, true); // RenderCars
+
+		// Rotating brake discs: hides rotor or caliper strips while a brake pass is drawn (the same cave as the material-based replacement)
+		injector::MakeJMP(0x5C5A94, eViewPlatInterface_Render_MatBasedReplacementCodeCave, true); // eViewPlatInterface::Render
 	}
 	
 	// Expand Memory Pools (ty Berkay and Aero_)
@@ -828,6 +952,10 @@ int Init()
 	}
 
 	InitPresetCars();
+
+	// Per-part unlock conditions (UNLOCK_TYPE, UNLOCK_EVENT, UNLOCK_AT attributes)
+	injector::MakeJMP(0x52A010, UnlockSystem_IsCarPartUnlocked_Hook, true); // UnlockSystem::IsCarPartUnlocked
+
 	InitEngineSFXGuard();
 	InitAIEngineBank();
 	InitNetCarData();

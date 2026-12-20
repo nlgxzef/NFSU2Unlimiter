@@ -7,7 +7,6 @@ NFSU2 Unlimiter is a script mod which fixes some issues and makes some improveme
 ### AI Notice
 - This mod partially utilizes GitHub Copilot and Claude.
 - They are used mainly as advanced autocomplete and code-assistance tools rather than creating complete features.
-- All AI generated content is reviewed, tested and approved by developers before actually getting implemented in the mod.
 
 
 ### Also check out

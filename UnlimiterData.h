@@ -44,6 +44,8 @@ void LoadCarConfigs()
 	DefaultCarConfig.RenderInfo.RemoveCentreBrakeWithCustomSpoiler = mINI_ReadInteger(GeneralINI, "CarRenderInfo", "RemoveCentreBrakeWithCustomSpoiler", GetDefaultRemoveCentreBrakeWithCustomSpoiler(ReplacementCar)) != 0;
 	DefaultCarConfig.RenderInfo.HasSunroof = mINI_ReadInteger(GeneralINI, "CarRenderInfo", "HasSunroof", GetDefaultHasSunroof(ReplacementCar)) != 0;
 	DefaultCarConfig.RenderInfo.LinkSpoiler = mINI_ReadInteger(GeneralINI, "CarRenderInfo", "LinkSpoiler", 0);
+	DefaultCarConfig.RenderInfo.RotatingBrakeDiscs = mINI_ReadInteger(GeneralINI, "CarRenderInfo", "RotatingBrakeDiscs", 1) != 0;
+	DefaultCarConfig.RenderInfo.DamageZoneTextures = mINI_ReadInteger(GeneralINI, "CarRenderInfo", "DamageZoneTextures", 0) != 0;
 
 	// PartLink
 	DefaultCarConfig.PartLinking.Enabled = mINI_ReadInteger(GeneralINI, "PartLink", "Enabled", 0) != 0;
@@ -965,6 +967,8 @@ void LoadCarConfigs()
 		ACarConfig.RenderInfo.RemoveCentreBrakeWithCustomSpoiler = mINI_ReadInteger(CarINI, "CarRenderInfo", "RemoveCentreBrakeWithCustomSpoiler", GetDefaultRemoveCentreBrakeWithCustomSpoiler(i)) != 0;
 		ACarConfig.RenderInfo.HasSunroof = mINI_ReadInteger(CarINI, "CarRenderInfo", "HasSunroof", GetDefaultHasSunroof(i)) != 0;
 		ACarConfig.RenderInfo.LinkSpoiler = mINI_ReadInteger(CarINI, "CarRenderInfo", "LinkSpoiler", DefaultCarConfig.RenderInfo.LinkSpoiler);
+		ACarConfig.RenderInfo.RotatingBrakeDiscs = mINI_ReadInteger(CarINI, "CarRenderInfo", "RotatingBrakeDiscs", DefaultCarConfig.RenderInfo.RotatingBrakeDiscs) != 0;
+		ACarConfig.RenderInfo.DamageZoneTextures = mINI_ReadInteger(CarINI, "CarRenderInfo", "DamageZoneTextures", DefaultCarConfig.RenderInfo.DamageZoneTextures) != 0;
 
 		// PartLink
 		ACarConfig.PartLinking.Enabled = mINI_ReadInteger(CarINI, "PartLink", "Enabled", DefaultCarConfig.PartLinking.Enabled) != 0;
@@ -2285,6 +2289,14 @@ void LoadPaintGroups()
 			}
 		}
 	}
+
+	// "Stock" group, last in the list but shown first: only holds the swatch that takes the paint off (ChoosePaintScreen_AddStockSwatch).
+	// No paint has its brand and it isn't available for anything, so it's never the group a menu starts at (see IsPaintGroupAvailable).
+	PaintGroup StockGroup = {};
+	StockGroup.BrandNameHash = CT_bStringHash("UL_PAINT_STOCK");
+	StockGroup.StringHash = mINI_ReadHashS(PaintGroupsINI, "PaintGroups", "StockPaintString", "RIMS_BRAND_STOCK");
+	PaintStockGroupID = PaintGroups_temp.size();
+	PaintGroups_temp.push_back(StockGroup);
 
 	PaintGroups = std::move(PaintGroups_temp);
 }

@@ -14,6 +14,14 @@ void __declspec(naked) PushCantPaintTrunkDialogText()
     }
 }
 
+// Stock rims can be painted when the car has TireInnerMask. CompositeRim paints them, so it needs SeparateRims too.
+bool ChoosePaintScreen_CanPaintStockRims()
+{
+    DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
+    int CarTypeID = (*(int(__thiscall**)(int))(*(DWORD*)FECarConfig + 4))(FECarConfig);
+    return SeparateRims && CarConfigs[CarTypeID].Textures.TireInnerMask;
+}
+
 bool __fastcall ChoosePaintScreen_CanPaintThisPart(ChoosePaintScreen* screen, void* EDX_Unused)
 {
     bool result = 1; // al
@@ -58,6 +66,7 @@ bool __fastcall ChoosePaintScreen_CanPaintThisPart(ChoosePaintScreen* screen, vo
         TheCarPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, CarSlotIDToCheck);
         if (!TheCarPart
             || (((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0xE0) == 0
+                && !(CarSlotID == CARSLOTID_PAINT_RIM && ChoosePaintScreen_CanPaintStockRims())
             || (CarSlotIDToCheck == CARSLOTID_SPOILER 
                 || CarSlotIDToCheck == CARSLOTID_ROOF 
                 || CarSlotIDToCheck == CARSLOTID_WING_MIRROR) // SPOILER, ROOF, WING_MIRROR
@@ -135,7 +144,7 @@ DWORD __fastcall ChoosePaintScreen_GetPaintBrandHashFromCarSlotId(ChoosePaintScr
         case CARSLOTID_VINYL_COLOUR3_2:
         case CARSLOTID_VINYL_COLOUR3_3:
             if (PaintGroups[i].AvailableForVinyl) FirstAvailableType = PaintGroups[i].BrandNameHash;
-            else FirstAvailableType = 0x3E871F1; // VINYL
+            else FirstAvailableType = CT_bStringHash("VINYL");
             break;
         }
 
@@ -386,58 +395,72 @@ DWORD GetPaintBrandNameHashFromType(DWORD PaintTypeHash)
     return 0;
 }
 
+// Whether a paint group shows up for a paint slot. The Stock group (PaintStockGroupID) is for the paints that can be taken off, also with UnifyPaints.
+bool IsPaintGroupAvailable(int GroupID, int CarSlotID)
+{
+    if (GroupID == PaintStockGroupID)
+    {
+        switch (CarSlotID)
+        {
+        case CARSLOTID_PAINT_ENGINE:
+        case CARSLOTID_PAINT_BRAKE:
+        case CARSLOTID_PAINT_EXHAUST:
+        case CARSLOTID_PAINT_AUDIO:
+        case CARSLOTID_PAINT_RIM:
+        case CARSLOTID_PAINT_SPINNER:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    if (UnifyPaints) return true;
+
+    switch (CarSlotID)
+    {
+    case CARSLOTID_BASE_PAINT:
+    case CARSLOTID_PAINT_SPOILER:
+    case CARSLOTID_PAINT_ROOF:
+    case CARSLOTID_PAINT_MIRROR:
+    case CARSLOTID_PAINT_AUDIO:
+        return PaintGroups[GroupID].AvailableForBody;
+    case CARSLOTID_PAINT_ENGINE:
+        return PaintGroups[GroupID].AvailableForHoses;
+    case CARSLOTID_PAINT_BRAKE:
+        return PaintGroups[GroupID].AvailableForBrakes;
+    case CARSLOTID_PAINT_EXHAUST:
+        return PaintGroups[GroupID].AvailableForMuffler;
+    case CARSLOTID_PAINT_RIM:
+    case CARSLOTID_PAINT_SPINNER:
+        return PaintGroups[GroupID].AvailableForRims;
+    case CARSLOTID_VINYL_COLOUR0_0:
+    case CARSLOTID_VINYL_COLOUR0_1:
+    case CARSLOTID_VINYL_COLOUR0_2:
+    case CARSLOTID_VINYL_COLOUR0_3:
+    case CARSLOTID_VINYL_COLOUR1_0:
+    case CARSLOTID_VINYL_COLOUR1_1:
+    case CARSLOTID_VINYL_COLOUR1_2:
+    case CARSLOTID_VINYL_COLOUR1_3:
+    case CARSLOTID_VINYL_COLOUR2_0:
+    case CARSLOTID_VINYL_COLOUR2_1:
+    case CARSLOTID_VINYL_COLOUR2_2:
+    case CARSLOTID_VINYL_COLOUR2_3:
+    case CARSLOTID_VINYL_COLOUR3_0:
+    case CARSLOTID_VINYL_COLOUR3_1:
+    case CARSLOTID_VINYL_COLOUR3_2:
+    case CARSLOTID_VINYL_COLOUR3_3:
+        return PaintGroups[GroupID].AvailableForVinyl;
+    }
+
+    return false;
+}
+
 int GetNumAvailablePaintIDFromType(int MinID, int CarSlotID)
 {
     int result = 0;
-    
+
     for (int i = MinID; i < PaintGroups.size(); i++)
-    {
-        if (UnifyPaints)
-        {
-            result++;
-        }
-        else switch (CarSlotID)
-        {
-        case CARSLOTID_BASE_PAINT:
-        case CARSLOTID_PAINT_SPOILER:
-        case CARSLOTID_PAINT_ROOF:
-        case CARSLOTID_PAINT_MIRROR:
-        case CARSLOTID_PAINT_AUDIO:
-            if (PaintGroups[i].AvailableForBody) result++;
-            break;
-        case CARSLOTID_PAINT_ENGINE:
-            if (PaintGroups[i].AvailableForHoses) result++;
-            break;
-        case CARSLOTID_PAINT_BRAKE:
-            if (PaintGroups[i].AvailableForBrakes) result++;
-            break;
-        case CARSLOTID_PAINT_EXHAUST:
-            if (PaintGroups[i].AvailableForMuffler) result++;
-            break;
-        case CARSLOTID_PAINT_RIM:
-        case CARSLOTID_PAINT_SPINNER:
-            if (PaintGroups[i].AvailableForRims) result++;
-            break;
-        case CARSLOTID_VINYL_COLOUR0_0:
-        case CARSLOTID_VINYL_COLOUR0_1:
-        case CARSLOTID_VINYL_COLOUR0_2:
-        case CARSLOTID_VINYL_COLOUR0_3:
-        case CARSLOTID_VINYL_COLOUR1_0:
-        case CARSLOTID_VINYL_COLOUR1_1:
-        case CARSLOTID_VINYL_COLOUR1_2:
-        case CARSLOTID_VINYL_COLOUR1_3:
-        case CARSLOTID_VINYL_COLOUR2_0:
-        case CARSLOTID_VINYL_COLOUR2_1:
-        case CARSLOTID_VINYL_COLOUR2_2:
-        case CARSLOTID_VINYL_COLOUR2_3:
-        case CARSLOTID_VINYL_COLOUR3_0:
-        case CARSLOTID_VINYL_COLOUR3_1:
-        case CARSLOTID_VINYL_COLOUR3_2:
-        case CARSLOTID_VINYL_COLOUR3_3:
-            if (PaintGroups[i].AvailableForVinyl) result++;
-            break;
-        }
-    }
+        if (IsPaintGroupAvailable(i, CarSlotID)) result++;
 
     return result;
 }
@@ -447,55 +470,10 @@ int GetNextAvailablePaintIDFromType(int CurrID, int MinID, int CarSlotID, int Di
     int num = 0;
     int *AvailableGroups = (int*)j__malloc(sizeof(int) * PaintGroups.size());
 
-	// Get all available paint groups for the current car slot
+    // Get all available paint groups for the current car slot. The Stock group comes first.
+    if (PaintStockGroupID != -1 && IsPaintGroupAvailable(PaintStockGroupID, CarSlotID)) AvailableGroups[num++] = PaintStockGroupID;
     for (int i = MinID; i < PaintGroups.size(); i++)
-    {
-        if (UnifyPaints)
-        {
-            AvailableGroups[num++] = i;
-        }
-        else switch (CarSlotID)
-        {
-        case CARSLOTID_BASE_PAINT:
-        case CARSLOTID_PAINT_SPOILER:
-        case CARSLOTID_PAINT_ROOF:
-        case CARSLOTID_PAINT_MIRROR:
-        case CARSLOTID_PAINT_AUDIO:
-            if (PaintGroups[i].AvailableForBody) AvailableGroups[num++] = i;
-            break;
-        case CARSLOTID_PAINT_ENGINE:
-            if (PaintGroups[i].AvailableForHoses) AvailableGroups[num++] = i;
-            break;
-        case CARSLOTID_PAINT_BRAKE:
-            if (PaintGroups[i].AvailableForBrakes) AvailableGroups[num++] = i;
-            break;
-        case CARSLOTID_PAINT_EXHAUST:
-            if (PaintGroups[i].AvailableForMuffler) AvailableGroups[num++] = i;
-            break;
-        case CARSLOTID_PAINT_RIM:
-        case CARSLOTID_PAINT_SPINNER:
-            if (PaintGroups[i].AvailableForRims) AvailableGroups[num++] = i;
-            break;
-        case CARSLOTID_VINYL_COLOUR0_0:
-        case CARSLOTID_VINYL_COLOUR0_1:
-        case CARSLOTID_VINYL_COLOUR0_2:
-        case CARSLOTID_VINYL_COLOUR0_3:
-        case CARSLOTID_VINYL_COLOUR1_0:
-        case CARSLOTID_VINYL_COLOUR1_1:
-        case CARSLOTID_VINYL_COLOUR1_2:
-        case CARSLOTID_VINYL_COLOUR1_3:
-        case CARSLOTID_VINYL_COLOUR2_0:
-        case CARSLOTID_VINYL_COLOUR2_1:
-        case CARSLOTID_VINYL_COLOUR2_2:
-        case CARSLOTID_VINYL_COLOUR2_3:
-        case CARSLOTID_VINYL_COLOUR3_0:
-        case CARSLOTID_VINYL_COLOUR3_1:
-        case CARSLOTID_VINYL_COLOUR3_2:
-        case CARSLOTID_VINYL_COLOUR3_3:
-            if (PaintGroups[i].AvailableForVinyl) AvailableGroups[num++] = i;
-            break;
-        }
-    }
+        if (i != PaintStockGroupID && IsPaintGroupAvailable(i, CarSlotID)) AvailableGroups[num++] = i;
 
 	// Locate the current paint group ID in the available groups
     int loc = 0;
@@ -609,6 +587,26 @@ void ChoosePaintScreen_MoveHighlight(ChoosePaintScreen* screen, PaintDatum* datu
     FEngSetCenter((DWORD*)screen->pHighlightImage, x + screen->SwatchSpacingX, y + screen->SwatchSpacingY);
 }
 
+// The Stock group's only swatch has no part: previewing or buying it empties the slot, as it is before any paint is bought
+void ChoosePaintScreen_AddStockSwatch(ChoosePaintScreen* screen, int CarSlotID)
+{
+    PaintDatum* datum = (PaintDatum*)j__malloc(sizeof(PaintDatum));
+    if (!datum) return;
+
+    DWORD* FEObj = (DWORD*)FEngFindObject(screen->PackageName, FEngHashString("PAINT_SWATCH_%d", 1));
+    if (FEObj)
+    {
+        FEngSetVisible(FEObj);
+        FEngSetColor(FEObj, 0xFF808080);
+    }
+
+    datum->ThePart = nullptr;
+    datum->field_0C = CarSlotID;
+    datum->pSwatch = (FEObject*)FEObj;
+    screen->PaintDatums.AddTail(datum);
+    screen->NumDatums = 1;
+}
+
 void __fastcall ChoosePaintScreen_BuildPaintList(ChoosePaintScreen* screen, void* EDX_Unused)
 {
     DWORD* TheCarPart;
@@ -641,8 +639,8 @@ void __fastcall ChoosePaintScreen_BuildPaintList(ChoosePaintScreen* screen, void
         int CarSlotID = category->SlotID;
 
         // Get brand of the installed part
-        DWORD* InstalledPart = CarCustomizeManager_GetPaintSetupPart((DWORD*)gCarCustomizeManager, CarSlotID);
-        if (!InstalledPart) InstalledPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, CarSlotID);
+        SelectablePart* SetupPart = CarCustomizeManager_FindInPaintSetup((CarCustomizeManager*)gCarCustomizeManager, CarSlotID);
+        DWORD* InstalledPart = SetupPart ? (DWORD*)SetupPart->ThePart : RideInfo_GetPart((RideInfo*)gTheRideInfo, CarSlotID); // null in the setup: taken off
 
         if (InstalledPart)
         {
@@ -654,7 +652,10 @@ void __fastcall ChoosePaintScreen_BuildPaintList(ChoosePaintScreen* screen, void
         // Get parts list
         bTList<SelectablePart> PartsList;
         PartsList.InitList();
-        GetPartsList(CarSlotID, &PartsList, screen->PaintBrandHash, 0);
+        if (PaintStockGroupID != -1 && screen->PaintBrandHash == PaintGroups[PaintStockGroupID].BrandNameHash)
+            ChoosePaintScreen_AddStockSwatch(screen, CarSlotID);
+        else
+            GetPartsList(CarSlotID, &PartsList, screen->PaintBrandHash, 0);
 
         // Traverse the list, create datums and color the Paint Swatch objects
         for (SelectablePart* selPart = PartsList.GetHead();
@@ -742,12 +743,12 @@ void __fastcall ChoosePaintScreen_ScrollPaintTypes(ChoosePaintScreen* screen, vo
     {
         switch (MessageHash)
         {
-        case 0x5073EF13: // PAD_LTRIGGER
+        case CT_bStringHash("PAD_LTRIGGER"):
             //if (--Curr < Min) Curr = Max;
             Curr = GetNextAvailablePaintIDFromType(Curr, Min, CarSlotID, -1);
             break;
 
-        case 0xD9FEEC59: // PAD_RTRIGGER
+        case CT_bStringHash("PAD_RTRIGGER"):
             //if (++Curr > Max) Curr = Min;
             Curr = GetNextAvailablePaintIDFromType(Curr, Min, CarSlotID, 1);
             break;
@@ -851,7 +852,7 @@ void __fastcall ChoosePaintScreen_ScrollVertically(ChoosePaintScreen* screen, vo
 
         switch (MessageHash)
         {
-        case 0x72619778: // PAD_UP
+        case CT_bStringHash("PAD_UP"):
             if (CurrHighlightID < NumHorDatums) // if in first line
             {
                 NewHighlightID = CurrHighlightID + NumDatums - (NumDatums % NumHorDatums);
@@ -863,7 +864,7 @@ void __fastcall ChoosePaintScreen_ScrollVertically(ChoosePaintScreen* screen, vo
             }
             break;
 
-        case 0x911C0A4B: // PAD_DOWN
+        case CT_bStringHash("PAD_DOWN"):
             if (CurrHighlightID < NumDatums - NumHorDatums) // if in last line
             {
                 NewHighlightID = NumHorDatums + CurrHighlightID;
@@ -892,11 +893,11 @@ void __fastcall ChoosePaintScreen_ScrollPaints(ChoosePaintScreen* screen, void* 
     {
         PaintDatum* CurrHighlight = screen->Highlighted;
 
-        if (MessageHash == 0x9120409E || MessageHash == 0xB5971BF1)
+        if (MessageHash == CT_bStringHash("PAD_LEFT") || MessageHash == CT_bStringHash("PAD_RIGHT"))
         {
             ChoosePaintScreen_ScrollHorizontally(screen, MessageHash);
         }
-        else if (MessageHash == 0x72619778 || MessageHash == 0x911C0A4B)
+        else if (MessageHash == CT_bStringHash("PAD_UP") || MessageHash == CT_bStringHash("PAD_DOWN"))
         {
             ChoosePaintScreen_ScrollVertically(screen, EDX_Unused, MessageHash);
         }

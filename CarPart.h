@@ -2,6 +2,7 @@
 
 #include "stdio.h"
 #include "InGameFunctions.h"
+#include "GlobalVariables.h"
 
 #pragma pack(push, 1)
 
@@ -140,4 +141,30 @@ int __fastcall CarPart_GetExcludeDecal(CarPart* car_part, void* EDX_Unused)
 	}
 
     return slot;
+}
+
+// Per-part unlock conditions, like UnlockCondition in _PresetCars.ini, but read from the part's own attributes:
+//   UNLOCK_TYPE = 2: offered once the career event named by UNLOCK_EVENT (for example S5_CIRCUIT_36) is completed
+//   UNLOCK_TYPE = 3: offered from career stage UNLOCK_AT on (the stage the player is in, 1-5)
+// The numbers match the preset conditions (PRESET_UNLOCK_*). There is no UNLOCK_HASH: U2's part lists hide locked parts.
+bool CarPart_IsUnlockConditionMet(CarPart* car_part)
+{
+    if (!car_part) return true;
+
+    unsigned int Type = CarPart_GetAppliedAttributeUParam((DWORD*)car_part, CT_bStringHash("UNLOCK_TYPE"), 0);
+
+    if (Type == PRESET_UNLOCK_EVENT)
+    {
+        unsigned int Event = CarPart_GetAppliedAttributeUParam((DWORD*)car_part, CT_bStringHash("UNLOCK_EVENT"), 0); // the event name's hash
+        if (!Event) return true;
+        return PlayerCareerState_HasCompletedEvent((DWORD*)ThePlayerCareer, Event);
+    }
+
+    if (Type == PRESET_UNLOCK_STAGE)
+    {
+        int Stage = (int)CarPart_GetAppliedAttributeUParam((DWORD*)car_part, CT_bStringHash("UNLOCK_AT"), 0);
+        return PlayerCareerState_CurrentStage >= Stage; // PlayerCareerState::NotifyStageCleared(n) moves it to n + 1
+    }
+
+    return true;
 }

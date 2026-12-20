@@ -40,6 +40,45 @@ DWORD* eSolid_ReplaceTextureByMaterial(eSolid* solid, eStripEntry* entry, DWORD*
 	return result;
 }
 
+// Rotating brake discs (RotatingBrakeDiscs, CarRenderInfo_Render rewrite)
+// Brake models hold the rotor and the caliper together. When a car has RotatingBrakeDiscs on, each brake is drawn twice:
+// once with the rotor strips hidden (still, on the brake matrix) and once with everything else hidden (spinning, on the tire matrix).
+// The strips are hidden in eViewPlatInterface::Render, where the game already skips strips textured with DEFAULTALPHA.
+#define STRINGHASH_BRAKEDISC CT_bStringHash("BRAKEDISC")
+#define STRINGHASH_GOLDROTOR CT_bStringHash("GOLDROTOR")
+
+enum BrakeRenderPass
+{
+	BRAKE_RENDER_PASS_ALL = 0,
+	BRAKE_RENDER_PASS_CALIPER = 1,
+	BRAKE_RENDER_PASS_ROTOR = 2,
+};
+
+int CurrentBrakeRenderPass = BRAKE_RENDER_PASS_ALL;
+
+// A strip is part of the rotor if it has one of the game's rotor light materials (BRAKEDISC, GOLDROTOR, as CARS\BRAKES\GEOMETRY.BIN uses them).
+bool eSolid_IsBrakeRotorStrip(eSolid* solid, eStripEntry* entry)
+{
+	BYTE Index = entry->LightMaterialIndex;
+	if (Index == 0xFF) return false;
+
+	int Count = solid->NumLightMaterials;
+	eLightMaterialEntry* Table = solid->LightMaterialTable;
+	if (Count <= 0 || Index >= Count || !eLightMaterial_ValidPtr(Table)) return false;
+
+	DWORD Hash = Table[Index].NameHash;
+	return Hash == STRINGHASH_BRAKEDISC || Hash == STRINGHASH_GOLDROTOR;
+}
+
+bool __cdecl eViewPlatInterface_Render_ShouldSkipBrakeStrip(eSolid* solid, eStripEntry* entry)
+{
+	bool IsRotor = eSolid_IsBrakeRotorStrip(solid, entry);
+	return CurrentBrakeRenderPass == BRAKE_RENDER_PASS_ROTOR ? !IsRotor : IsRotor;
+}
+
+// 0x5C5A94: eViewPlatInterface::Render, per strip, before the DEFAULTALPHA check
+// eax = eSolid, edx = the strip's texture index, esi = the strip (eStripEntry). Picks the strip's texture (material-based replacement for wheels),
+// then skips the strip (0x5C5BB3, as the DEFAULTALPHA check does) when it doesn't belong to the brake pass being drawn.
 void __declspec(naked) eViewPlatInterface_Render_MatBasedReplacementCodeCave()
 {
 	__asm
@@ -66,7 +105,31 @@ void __declspec(naked) eViewPlatInterface_Render_MatBasedReplacementCodeCave()
 		pop eax;
 
 	keep:
+		mov ecx, CurrentBrakeRenderPass;
+		test ecx, ecx;
+		jz draw;
+
+		push eax;
+		push edx;
+
+		push esi;		// the mesh entry
+		push eax;		// the eSolid
+		call eViewPlatInterface_Render_ShouldSkipBrakeStrip;
+		add esp, 0x08;
+		mov cl, al;
+
+		pop edx;
+		pop eax;
+
+		test cl, cl;
+		jnz skip;
+
+	draw:
 		push 0x5C5A9B;
+		retn
+
+	skip:
+		push 0x5C5BB3;
 		retn
 	}
 }

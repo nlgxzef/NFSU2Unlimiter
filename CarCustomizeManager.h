@@ -145,3 +145,36 @@ DWORD* __fastcall CarCustomizeManager_GetLayoutInSetup(CarCustomizeManager* mana
     }
     return 0;
 }
+
+// The part waiting for a slot in the paint setup. Its ThePart is null when the setup takes the slot's paint off (Stock paint group).
+SelectablePart* CarCustomizeManager_FindInPaintSetup(CarCustomizeManager* manager, int slot)
+{
+    for (SelectablePart* sp = manager->PartsInSetup.GetHead(); sp != manager->PartsInSetup.EndOfList(); sp = sp->GetNext())
+        if (sp->field_0C == slot) return sp;
+    return nullptr;
+}
+
+// 0x563B78: ChoosePaintScreen::NotificationMessage, adds the highlighted swatch to the paint setup.
+// AddPaintShopPart ignores empty parts, the rest of the setup (price, preview, install) handles them.
+void __fastcall CarCustomizeManager_AddPaintDatumToSetup(CarCustomizeManager* manager, void* EDX_Unused, PaintDatum* datum)
+{
+    if (!datum) return;
+
+    int slot = datum->field_0C;
+    if (datum->ThePart)
+    {
+        CarCustomizeManager_AddPaintShopPart((DWORD*)manager, slot, (DWORD*)datum->ThePart);
+        return;
+    }
+
+    while (SelectablePart* sp = CarCustomizeManager_FindInPaintSetup(manager, slot))
+        j__free(sp->Remove());
+
+    if (!RideInfo_GetPart(manager->GetPreviewRideInfo(), slot)) return; // there's no paint to take off
+
+    SelectablePart* sp = (SelectablePart*)j__malloc(sizeof(SelectablePart));
+    if (!sp) return;
+    sp->ThePart = nullptr;
+    sp->field_0C = slot;
+    manager->PartsInSetup.AddTail(sp);
+}

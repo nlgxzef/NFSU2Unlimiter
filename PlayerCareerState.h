@@ -63,3 +63,38 @@ int __fastcall PlayerCareerState_GetCarPartRep(DWORD* PlayerCareerState, void* E
 		return 0; // stock paint
     return CarPart_GetAppliedAttributeUParam(part, CT_bStringHash("REP"), result);
 }
+
+void __declspec(naked) PlayerCareerState_BuildUnlockedCareerCarList_CarLotFixWriteCodeCave()
+{
+	_asm
+	{
+		cmp ecx, 256
+		jae Skip
+
+		mov byte ptr ds : [CarLotUnlockData + ecx] , 0
+		
+			Skip:
+		push 0x513CDA
+		retn
+	}
+}
+
+void __declspec(naked) PlayerCareerState_BuildUnlockedCareerCarList_CarLotFixReadCodeCave()
+{
+	_asm
+	{
+		cmp esi, 256
+		jae OutOfRange
+		
+		mov al, [CarLotUnlockData + esi]
+		jmp Done
+
+			OutOfRange :
+		xor al, al          // a bogus index reads as locked rather than as garbage
+
+			Done :
+		test al, al
+		push 0x513CF6
+		retn
+	}
+}

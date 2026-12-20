@@ -586,10 +586,29 @@ void __fastcall RideInfo_UpdatePartsEnabled(RideInfo* ride_info, void* EDX_Unuse
     PartLink_ApplyVisibility((DWORD*)ride_info);
 }
 
+// A rim called <rim>_REAR replaces <rim> whenever it is set on the rear wheels. Its REAR attribute hides it from the rim lists (IsRimAvailable).
+DWORD* RideInfo_GetRearWheelPart(RideInfo* ride_info, DWORD* front_part)
+{
+    if (!ride_info || !front_part) return front_part;
+    DWORD* rear_part = CarPartDatabase_NewGetCarPart((DWORD*)_CarPartDB, ride_info->Type, CARSLOTID_REAR_WHEEL, bStringHash2("_REAR", ((CarPart*)front_part)->PartNameHash), 0, -1);
+    return rear_part ? rear_part : front_part;
+}
+
+// The other way around, for putting the rear rims on the front: the front rim whose name + "_REAR" hashes to this part's name.
+// PartNameHash is the full name's hash, so taking "_REAR" off it (bStringUnhash) gives the front rim's hash exactly.
+DWORD* RideInfo_GetFrontWheelPart(RideInfo* ride_info, DWORD* rear_part)
+{
+    if (!ride_info || !rear_part || !CarPart_GetAppliedAttributeUParam(rear_part, CT_bStringHash("REAR"), 0)) return rear_part;
+    DWORD front_hash = bStringUnhash(((CarPart*)rear_part)->PartNameHash, "_REAR");
+    DWORD* front_part = CarPartDatabase_NewGetCarPart((DWORD*)_CarPartDB, ride_info->Type, CARSLOTID_FRONT_WHEEL, front_hash, 0, -1);
+    return front_part ? front_part : rear_part;
+}
+
 void __fastcall RideInfo_SetPart(RideInfo* ride_info, void* EDX_Unused, int CarSlotID, DWORD* CarPartToSet)
 {
     if (ride_info)
     {
+        if (CarSlotID == CARSLOTID_REAR_WHEEL) CarPartToSet = RideInfo_GetRearWheelPart(ride_info, CarPartToSet);
         DWORD* PreviousPart = (DWORD*)ride_info->mPartsTable[CarSlotID];
         ride_info->mPartsTable[CarSlotID] = (CarPart*)CarPartToSet;
 
@@ -609,11 +628,11 @@ void __fastcall RideInfo_SetPart_Rims(RideInfo* ride_info, void* EDX_Unused, int
         switch (RimsToCustomize)
         {
         case -1:
-            ride_info->mPartsTable[CARSLOTID_REAR_WHEEL] = (CarPart*)CarPartToSet;
+            ride_info->mPartsTable[CARSLOTID_REAR_WHEEL] = (CarPart*)RideInfo_GetRearWheelPart(ride_info, CarPartToSet);
             break;
         case 0:
             ride_info->mPartsTable[CARSLOTID_FRONT_WHEEL] = (CarPart*)CarPartToSet;
-            ride_info->mPartsTable[CARSLOTID_REAR_WHEEL] = (CarPart*)CarPartToSet;
+            ride_info->mPartsTable[CARSLOTID_REAR_WHEEL] = (CarPart*)RideInfo_GetRearWheelPart(ride_info, CarPartToSet);
             break;
         case 1:
         default:
@@ -1036,6 +1055,35 @@ void GetRidePartAttributes()
         g_displayHUDattributes[6] = CarPart_GetAppliedAttributeUParam(part, CT_bStringHash("GREEN"), 0);
         g_displayHUDattributes[5] = CarPart_GetAppliedAttributeUParam(part, CT_bStringHash("BLUE"), 0);
     }
+}
+
+// 4-colour vinyls
+// The skin compositor weights a vinyl layer's 4 remap colours by the texel's channels, as Colour_Blend(colours, { R, G, B, 0 }, 3, 1),
+// so colour 4 is never used, and its purple areas come out as colour 1 + colour 3.
+// For vinyls with NUMREMAPCOLOURS 4, purple drives colour 4: purple = min(R, B) is taken off R and B and becomes the 4th weight.
+// The layer's REMAP value (SkinCompositeParams layer +0x20, right before its colours at +0x24) carries the flag. The game only tests it for non-zero.
+#define VINYL_REMAP_FOUR_COLOURS 0x80000000
+
+// 0x61DBD7: CompositeSkin(RideInfo*), reads the vinyl part's REMAP attribute
+unsigned int __fastcall CompositeSkin_GetVinylRemap(DWORD* CarPart, void* EDX_Unused, unsigned int AttributeHash, unsigned int ValueIfNotFound)
+{
+    unsigned int Remap = CarPart_GetAppliedAttributeUParam(CarPart, AttributeHash, ValueIfNotFound);
+    if (Remap && CarPart_GetAppliedAttributeUParam(CarPart, CT_bStringHash("NUMREMAPCOLOURS"), 0) >= 4)
+        Remap |= VINYL_REMAP_FOUR_COLOURS;
+    return Remap;
+}
+
+// 0x612159 (32-bit skins), 0x612671 and 0x6128AB (8-bit skins): blends a vinyl texel's remap colours
+unsigned int CompositeSkin_BlendVinylColours(unsigned int* colours, float* weights, int count, int normalize)
+{
+    if (count != 3 || !(colours[-1] & VINYL_REMAP_FOUR_COLOURS)) return Colour_Blend(colours, weights, count, normalize);
+
+    float Weights[4] = { weights[0], weights[1], weights[2], 0.0f };
+    float Purple = Weights[0] < Weights[2] ? Weights[0] : Weights[2];
+    Weights[0] -= Purple;
+    Weights[2] -= Purple;
+    Weights[3] = Purple;
+    return Colour_Blend(colours, Weights, 4, normalize);
 }
 
 void __fastcall RideInfo_SetCompositeNameHash(RideInfo* ride_info, void* EDX_Unused, int id)

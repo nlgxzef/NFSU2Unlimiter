@@ -6,9 +6,11 @@
 #define _FECarConfigRef 0x8389AC
 #define _FEDatabase 0x850078
 #define _FEDatabase_0 0x83A9D0
+#define _FEPlayerCarDBPlayer1 0x83AD90
 #define _CarPartDB 0x8A2B68
 #define _CarTypeInfoArray 0x8A1CCC
 #define _CarPartPartsTable 0x8A1CC0
+#define _CarPartStringTable 0x8A1CB0
 #define _TheGameFlowManager 0x8654A4
 #define _CarSlotIDNames 0x802DE8
 #define _CarPartIDNames 0x803338
@@ -18,6 +20,7 @@
 #define gIceSideBarOverlayName 0x7FA204
 #define TopOrFullScreenRide 0x8371B0
 #define ThePlayerCareer 0x85AD40
+#define PlayerCareerState_CurrentStage *(int*)(ThePlayerCareer + 0x7AF8)
 #define _DrawTrunkAudio 0x8A1BEC
 #define _CareerStringTable 0x838428
 #define _PerformanceClassRange 0x7A1A84
@@ -27,7 +30,14 @@
 #define ForceHeadlightsOn 0x8A1BF0
 #define ForceBrakelightsOn 0x8A1BF4
 #define ForceReverselightsOn 0x8A1BF8
+#define _eFrameCounter 0x870818
 #define StreamingTexturePackLoader 0x83579C
+
+// Unlock conditions of preset cars and car parts
+#define PRESET_UNLOCK_NONE 0
+#define PRESET_UNLOCK_CODE 1
+#define PRESET_UNLOCK_EVENT 2
+#define PRESET_UNLOCK_STAGE 3
 
 #define _FEGroup_vtbl 0x79B8E8
 #define _CategoryNode_vtbl 0x79BE34
@@ -452,7 +462,9 @@ struct CarRenderInfoSection
 	bool LinkRearWindowDecalToTrunk;
 	bool RemoveCentreBrakeWithCustomSpoiler;
 	bool HasSunroof;
-	bool LinkSpoiler;
+	int LinkSpoiler; // 0 = base marker, opens with the trunk, 1 = trunk part's marker, 2 = base marker, stays put
+	bool RotatingBrakeDiscs;
+	bool DamageZoneTextures;
 };
 
 struct PhysicsSection
@@ -1199,6 +1211,7 @@ struct PaintGroup
 };
 
 std::vector<PaintGroup> PaintGroups;
+int PaintStockGroupID = -1; // "Stock" group (LoadPaintGroups), takes the paint off
 
 int NumAvailablePaintGroups = 0;
 int AvailablePaintGroups[MaximumPaintBrandCount];
@@ -1217,7 +1230,6 @@ StarGazer TheStarGazer;
 // Camera Info Stuff is in CameraInfo.h
 bool UseCameraInfo = false;
 bool StaticCameraGenericFallback = true;
-bool AccumulateTireOffsets = true;
 bool SortStockCarsByStage = false;
 
 float CarSelectTireSteerAngle_Backup;

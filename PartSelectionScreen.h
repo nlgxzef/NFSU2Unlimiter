@@ -1,6 +1,6 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
-#include "GarageFilter.h"
+#include "UnlockSystem.h"
 #include "PartLink.h"
 #include "ChooseRimBrand.h"
 
@@ -402,6 +402,72 @@ int __cdecl GetMenuIDForVinylGroup(unsigned int group)
     return result;
 }
 
+// The texture a vinyl part uses on a car: <car model>_<TEXTURE attribute>
+DWORD GetVinylLayerHash(CarPart* part, int CarTypeID)
+{
+    CarPartAttribute* Attribute = (CarPartAttribute*)CarPart_GetNextAppliedAttribute((DWORD*)part, CT_bStringHash("TEXTURE"), 0);
+    if (!Attribute) return 0;
+
+    char VinylName[128];
+    snprintf(VinylName, sizeof(VinylName), "%s_%s", ((CarTypeInfo*)GetCarTypeInfo(CarTypeID))->BaseModelName, *(char const**)_CarPartStringTable + 4 * Attribute->uParam);
+    return bStringHash(VinylName);
+}
+
+// False while the car's VINYLS.BIN exists but its texture list isn't loaded, so there is nothing to check the vinyls against
+bool CanCheckVinylTextures(int CarTypeID)
+{
+    char VinylsFile[72];
+    snprintf(VinylsFile, sizeof(VinylsFile), "CARS\\%s\\VINYLS.BIN", GetCarTypeName(CarTypeID));
+    if (!bFileExists(VinylsFile)) return true;
+
+    DWORD* StreamingPack = eStreamPackLoader_GetLoadedStreamingPack((DWORD*)StreamingTexturePackLoader, VinylsFile);
+    return StreamingPack
+        && !((BYTE*)StreamingPack)[0x8A] // GetStreamingEntry skips the pack if this is set
+        && StreamingPack[0xA0 / 4]; // Its texture hash table
+}
+
+bool DoesVinylTextureExist(CarPart* part, int CarTypeID)
+{
+    DWORD VinylLayerHash = GetVinylLayerHash(part, CarTypeID);
+    if (!VinylLayerHash) return false;
+
+    return eStreamPackLoader_GetStreamingEntry((DWORD*)StreamingTexturePackLoader, VinylLayerHash)
+        || GetTextureInfo(VinylLayerHash, 0, 0);
+}
+
+// 0x545920, which can also skip the vinyls that have no texture for the car (HideVinylsWithoutTexture)
+void PartSelectionScreen_AddVinylCategory(PartSelectionScreen* screen, int index, unsigned int TextureHash, unsigned int LanguageHash)
+{
+    CategoryNode* category = CategoryNode_New(index, LanguageHash, false);
+    if (!category) return;
+    category->field_23 = false;
+
+    DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
+    int CarTypeID = (*(int(__thiscall**)(int))(*(DWORD*)FECarConfig + 4))(FECarConfig);
+    int CarPartID = GetCarPartFromSlot(CARSLOTID_VINYL_LAYER0);
+    bool CheckTextures = HideVinylsWithoutTexture && CanCheckVinylTextures(CarTypeID);
+
+    for (DWORD* p = CarPartDatabase_NewGetFirstCarPart((DWORD*)_CarPartDB, CarTypeID, CARSLOTID_VINYL_LAYER0, 0, -1);
+        p;
+        p = CarPartDatabase_NewGetNextCarPart((DWORD*)_CarPartDB, p, CarTypeID, CARSLOTID_VINYL_LAYER0, 0, -1))
+    {
+        CarPart* part = (CarPart*)p;
+        int Group = part->GroupNumber_UpgradeLevel & 0x1F;
+
+        if (part->PartID != CarPartID || Group != index) continue;
+        if (!UnlockSystem_IsCarPartUnlocked(CarCustomizeManager_GetPartUnlockFilter(), CARSLOTID_VINYL_LAYER0, p, *(int*)0x8389B0)) continue;
+        if (Group == 22 && part->PartNameHash == CT_bStringHash("AD_BESTBUY") && GetBuildRegion()) continue;
+        if (CheckTextures && !DoesVinylTextureExist(part, CarTypeID)) continue;
+
+        SelectablePart_AddTail(&category->PartsList, part);
+    }
+
+    category->Locked = category->PartsList.IsEmpty();
+
+    ThumbnailScroller_AddNodeWithIcon(&screen->Categories, category, TextureHash);
+    ++screen->NumCategories;
+}
+
 void __fastcall PartSelectionScreen_SetupVinyls(PartSelectionScreen* screen, void* EDX_Unused)
 {
     // Read Part Options for the car
@@ -458,7 +524,7 @@ void __fastcall PartSelectionScreen_SetupVinyls(PartSelectionScreen* screen, voi
 
     screen->InVinylMenu = 1;
     screen->field_1D1 = 1;
-    screen->uiHelpHash = 0x6109E4B5;
+    screen->uiHelpHash = CT_bStringHash("HELP_VINYL_CATEGORY_SELECT");
 }
 
 bool DoesPaintPartMatchFilter(DWORD* TheCarPart, DWORD AttributeHash, int DefaultValue, int PartAttribFilter, int CarSlotID)
@@ -775,7 +841,7 @@ char const* __fastcall PartSelectionScreen_GetPartName(PartSelectionScreen* scre
     AppliedAttributeUParam = CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("LANGUAGEHASH"), 0); // Name from LANGUAGEHASH
     result = SearchForString(AppliedAttributeUParam);
     if (!result)
-        return SearchForString(0xC01A6F63); // DEFAULT_STRING_ERROR
+        return SearchForString(CT_bStringHash("DEFAULT_STRING_ERROR"));
     return result;
 }
 
@@ -969,7 +1035,7 @@ bool __fastcall PartSelectionScreen_HandleCarbonDoors(PartSelectionScreen* scree
     const char* Pkg = screen->PackageName;
 
     // PAD_ACCEPT / mouse accept
-    if (message == 0x406415E3 || message == 0x0C407210)
+    if (message == CT_bStringHash("PAD_ACCEPT") || message == CT_bStringHash("BUTTON_PRESSED"))
     {
         if (screen->Categories.NodeList.IsEmpty()) return false;
         if (category->Locked) return false;
@@ -996,7 +1062,7 @@ bool __fastcall PartSelectionScreen_HandleCarbonDoors(PartSelectionScreen* scree
         dword_838970 = 0xB4623F67;
         screen->Categories.field_2F = 0;
         ThumbnailScroller_SetVisibility(&screen->Categories, 0);
-        FEngSetScript_Pkg(Pkg, 0x47FF4E7C, "DIM", 1);
+        FEngSetScript_Pkg(Pkg, CT_bStringHash("_EVENT_HANDLER_"), "DIM", 1);
         MakeFrontendSound(8, screen->SoundOwner);
         return true;
     }
@@ -1039,7 +1105,7 @@ bool __fastcall PartSelectionScreen_HandleCarbonDoors(PartSelectionScreen* scree
         CarCustomizeManager_PlaySound((DWORD*)gCarCustomizeManager, NewPart);
         screen->Categories.field_2F = 1;
         ThumbnailScroller_SetVisibility(&screen->Categories, 1);
-        FEngSetScript_Pkg(Pkg, 0x47FF4E7C, "MENUFADE", 1);
+        FEngSetScript_Pkg(Pkg, CT_bStringHash("_EVENT_HANDLER_"), "MENUFADE", 1);
         return true;
     }
 
@@ -1054,7 +1120,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
     if (PartSelectionScreen_HandleCarbonDoors(screen, EDX_Unused, message))
         return;
 
-    if ((message == 0xC407210 || message == 0x406415E3) && 
+    if ((message == CT_bStringHash("BUTTON_PRESSED") || message == CT_bStringHash("PAD_ACCEPT")) && 
         (dword_838990 == 0 && CarSlotID == CARSLOTID_FRONT_WHEEL))
     {
         if (SeparateRims)
@@ -1109,21 +1175,21 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
         PartSelectionScreen_NotificationMessage_Game(screen, message, fe_obj, param1, param2);
     }
     /*
-    if ((message != 0x51123592) && (message != 0x406415E3) && (message != 0xC407210))
+    if ((message != 0x51123592) && (message != CT_bStringHash("PAD_ACCEPT")) && (message != CT_bStringHash("BUTTON_PRESSED")))
     {
 		PartSelectionScreen_NotificationMessage_Game(PartSelectionScreen, message, fe_obj, param1, param2);
         return;
 	}
 
     // Sound
-    if (*((BYTE*)v7 + 34) && (message == 0xC407210 || message == 0x406415E3)) {
+    if (*((BYTE*)v7 + 34) && (message == CT_bStringHash("BUTTON_PRESSED") || message == CT_bStringHash("PAD_ACCEPT"))) {
         if (byte_8381E1 != -1)
             EAXSound_PlayUISoundFX(*(DWORD**)_g_pEAXSound, byte_8381E1);
         return;
     }
 
     switch (message) {
-    case 0x9803F6E2: {
+    case CT_bStringHash("FEMSG_MOUSE_CHANGED"): {
         sub_538130(PartSelectionScreen + 69);
 
         switch (PartSelectionScreen[84]) {
@@ -1170,22 +1236,22 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
         }
 
         if (sub_52D090(*((float*)PartSelectionScreen + 120))) { // Mouse on OK button?
-            FEngSendMessageToPackage(0xC407210, (const char*)PartSelectionScreen[1]);
+            FEngSendMessageToPackage(CT_bStringHash("BUTTON_PRESSED"), (const char*)PartSelectionScreen[1]);
         }
         break;
     }
                    // PAD_DOWN
-    case 0x911C0A4B:
+    case CT_bStringHash("PAD_DOWN"):
         PartSelectionScreen_ScrollVertical(PartSelectionScreen, 1);
         break;
 
         // PAD_LEFT
-    case 0x9120409E:
+    case CT_bStringHash("PAD_LEFT"):
         PartSelectionScreen_ScrollHorizontal(PartSelectionScreen, -1);
         break;
 
         // PAD_RIGHT
-    case 0xB5971BF1:
+    case CT_bStringHash("PAD_RIGHT"):
         PartSelectionScreen_ScrollHorizontal(PartSelectionScreen, 1);
         break;
 
@@ -1197,8 +1263,8 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
         break;
 
         // PAD_ACCEPT
-    case 0x406415E3:
-    case 0x0C407210:
+    case CT_bStringHash("PAD_ACCEPT"):
+    case CT_bStringHash("BUTTON_PRESSED"):
     {
         if ((DWORD*)PartSelectionScreen[20] == PartSelectionScreen + 20 || *((BYTE*)v7 + 34))
             return;
@@ -1217,9 +1283,9 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
             case 96:
             { // TRUNK_CARBON
                 DWORD* TrunkCarbonPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, 96);
-                DWORD dialogText = (*((DWORD*)TrunkCarbonPart) == 0xC8D313AC) // CARBON FIBRE NONE
-                    ? (*(int*)_FEDatabase == 1 && !CarCustomizeManager_IsPartPurchased((DWORD*)gCarCustomizeManager, 96, TrunkCarbonPart) ? 0x3175F2B0 : 0x2B950C36) // CONFIRM_PURCHASE_CONVERT_TRUNK_TO_CARBON // CONFIRM_CONVERT_TRUNK_TO_CARBON
-                    : 0xA645A29E; // CONFIRM_REVERT_TRUNK_FROM_CARBON
+                DWORD dialogText = (*((DWORD*)TrunkCarbonPart) == CT_bStringHash("CARBON FIBRE NONE"))
+                    ? (*(int*)_FEDatabase == 1 && !CarCustomizeManager_IsPartPurchased((DWORD*)gCarCustomizeManager, 96, TrunkCarbonPart) ? CT_bStringHash("CONFIRM_PURCHASE_CONVERT_TRUNK_TO_CARBON") : CT_bStringHash("CONFIRM_CONVERT_TRUNK_TO_CARBON")) // CONFIRM_PURCHASE_CONVERT_TRUNK_TO_CARBON // CONFIRM_CONVERT_TRUNK_TO_CARBON
+                    : CT_bStringHash("CONFIRM_REVERT_TRUNK_FROM_CARBON");
 
                 PartSelectionScreen_SetControlMask();
                 DialogInterface_ShowTwoButtons(
@@ -1237,7 +1303,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
                 *((BYTE*)PartSelectionScreen + 123) = 0;
                 ThumbnailScroller_SetVisibility((PartSelectionScreen + 19), 0);
                 ThumbnailScroller_SetVisibility((PartSelectionScreen + 44), 0);
-                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], 0x47FF4E7C, "DIM", 1);
+                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], CT_bStringHash("_EVENT_HANDLER_"), "DIM", 1);
                 MakeFrontendSound(8, PartSelectionScreen[12]);
                 return;
             }
@@ -1245,9 +1311,9 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
             case 95:
             { // DOOR_CARBON
                 DWORD* DoorCarbonPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, 95);
-                DWORD dialogText = (*((DWORD*)DoorCarbonPart) == 0xC8D313AC) // CARBON FIBRE NONE
-                    ? (*(int*)_FEDatabase == 1 && !CarCustomizeManager_IsPartPurchased((DWORD*)gCarCustomizeManager, 95, DoorCarbonPart) ? 0x3175F2B0 : 0x2B950C36) // CONFIRM_PURCHASE_CONVERT_TRUNK_TO_CARBON // CONFIRM_CONVERT_TRUNK_TO_CARBON
-                    : 0xA645A29E; // CONFIRM_REVERT_TRUNK_FROM_CARBON
+                DWORD dialogText = (*((DWORD*)DoorCarbonPart) == CT_bStringHash("CARBON FIBRE NONE"))
+                    ? (*(int*)_FEDatabase == 1 && !CarCustomizeManager_IsPartPurchased((DWORD*)gCarCustomizeManager, 95, DoorCarbonPart) ? CT_bStringHash("CONFIRM_PURCHASE_CONVERT_TRUNK_TO_CARBON") : CT_bStringHash("CONFIRM_CONVERT_TRUNK_TO_CARBON")) // CONFIRM_PURCHASE_CONVERT_TRUNK_TO_CARBON // CONFIRM_CONVERT_TRUNK_TO_CARBON
+                    : CT_bStringHash("CONFIRM_REVERT_TRUNK_FROM_CARBON");
 
                 PartSelectionScreen_SetControlMask();
                 DialogInterface_ShowTwoButtons(
@@ -1265,7 +1331,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
                 *((BYTE*)PartSelectionScreen + 123) = 0;
                 ThumbnailScroller_SetVisibility((PartSelectionScreen + 19), 0);
                 ThumbnailScroller_SetVisibility((PartSelectionScreen + 44), 0);
-                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], 0x47FF4E7C, "DIM", 1);
+                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], CT_bStringHash("_EVENT_HANDLER_"), "DIM", 1);
                 MakeFrontendSound(8, PartSelectionScreen[12]);
                 return;
             }
@@ -1302,11 +1368,11 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
                 }
 
                 DWORD* KitCarbonPart = RideInfo_GetPart((RideInfo*)gTheRideInfo, 93); // KIT_CARBON
-                DWORD dialogText = (*((DWORD*)KitCarbonPart) == 0xC8D313AC) // CARBON FIBRE NONE
+                DWORD dialogText = (*((DWORD*)KitCarbonPart) == CT_bStringHash("CARBON FIBRE NONE"))
                     ? (AreVinylsCompatibleWithCF
-                        ? (*(int*)_FEDatabase == 1 && !CarCustomizeManager_IsPartPurchased((DWORD*)gCarCustomizeManager, 93, KitCarbonPart) ? 0xB7C84DA4 : 0x9E274DAA) // CONFIRM_PURCHASE_CONVERT_KIT_TO_CARBON / CONFIRM_CONVERT_KIT_TO_CARBON
-                        : 0xEE2C85BB) // CUSTOMIZE_CONFIRM_VINYL_CARBON_KIT
-                    : 0x660BDF52; // CONFIRM_REVERT_KIT_FROM_CARBON
+                        ? (*(int*)_FEDatabase == 1 && !CarCustomizeManager_IsPartPurchased((DWORD*)gCarCustomizeManager, 93, KitCarbonPart) ? CT_bStringHash("CONFIRM_PURCHASE_CONVERT_KIT_TO_CARBON") : CT_bStringHash("CONFIRM_CONVERT_KIT_TO_CARBON")) // CONFIRM_PURCHASE_CONVERT_KIT_TO_CARBON / CONFIRM_CONVERT_KIT_TO_CARBON
+                        : CT_bStringHash("CUSTOMIZE_CONFIRM_VINYL_CARBON_KIT"))
+                    : CT_bStringHash("CONFIRM_REVERT_KIT_FROM_CARBON");
 
                 PartSelectionScreen_SetControlMask();
                 DialogInterface_ShowTwoButtons(
@@ -1323,7 +1389,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
                 dword_838970 = 0xB4623F67;
                 *((BYTE*)PartSelectionScreen + 123) = 0;
                 ThumbnailScroller_SetVisibility((PartSelectionScreen + 19), 0);
-                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], 0x47FF4E7C, "DIM", 1);
+                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], CT_bStringHash("_EVENT_HANDLER_"), "DIM", 1);
                 MakeFrontendSound(8, PartSelectionScreen[12]);
                 return;
             }
@@ -1341,12 +1407,12 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
 
                 if (hasKitCarbon && HasIncompatibleVinyls) {
                     PartSelectionScreen_SetControlMask();
-                    DialogInterface_ShowOk("", (char const*)aGenericDialog_SMALL_fng, 0x82DFD62A); // CUSTOMIZE_CONFIRM_WIDEBODY_VINYL_CARBON
+                    DialogInterface_ShowOk("", (char const*)aGenericDialog_SMALL_fng, CT_bStringHash("CUSTOMIZE_CONFIRM_WIDEBODY_VINYL_CARBON"));
                     *((BYTE*)PartSelectionScreen + 123) = 0;
                     ThumbnailScroller_SetVisibility((PartSelectionScreen + 19), 0);
                     *((BYTE*)PartSelectionScreen + 223) = 0;
                     ThumbnailScroller_SetVisibility((PartSelectionScreen + 44), 0);
-                    FEngSetScript_Pkg((const char*)PartSelectionScreen[1], 0x47FF4E7C, "MENUFADEOUT", 1);
+                    FEngSetScript_Pkg((const char*)PartSelectionScreen[1], CT_bStringHash("_EVENT_HANDLER_"), "MENUFADEOUT", 1);
                     MakeFrontendSound(8, PartSelectionScreen[12]);
                     PartSelectionScreen_StartBrowsingParts(PartSelectionScreen, EDX_Unused);
                     return;
@@ -1387,19 +1453,19 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
                     PartSelectionScreen_SetControlMask();
                     if (HasDecals)
                     {
-                        DialogInterface_ShowOk("", (char const*)aGenericDialog_SMALL_fng, 0x9796DFB4); // CUSTOMIZE_CONFIRM_REMOVE_HOOD_DECALS_VINYLS
+                        DialogInterface_ShowOk("", (char const*)aGenericDialog_SMALL_fng, CT_bStringHash("CUSTOMIZE_CONFIRM_REMOVE_HOOD_DECALS_VINYLS"));
                         dword_838970 = 0xB4623F67;
                     }
                     else
                     {
-                        DialogInterface_ShowOk("", (char const*)aGenericDialog_SMALL_fng, 0xB3BBB11D); // CUSTOMIZE_CONFIRM_VINYL_CARBON_HOOD
+                        DialogInterface_ShowOk("", (char const*)aGenericDialog_SMALL_fng, CT_bStringHash("CUSTOMIZE_CONFIRM_VINYL_CARBON_HOOD"));
                         dword_838970 = 0xB4623F67;
                     }
                 }
                 else if (HasDecals)
                 {
                     PartSelectionScreen_SetControlMask();
-                    DialogInterface_ShowOk("", (char const*)aGenericDialog_SMALL_fng, 0x903854F0); // CUSTOMIZE_CONFIRM_REMOVE_HOOD_DECALS
+                    DialogInterface_ShowOk("", (char const*)aGenericDialog_SMALL_fng, CT_bStringHash("CUSTOMIZE_CONFIRM_REMOVE_HOOD_DECALS"));
                     dword_838970 = 0xB4623F67;
                 }
                 else
@@ -1411,7 +1477,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
                 ThumbnailScroller_SetVisibility((PartSelectionScreen + 19), 0);
                 *((BYTE*)PartSelectionScreen + 223) = 0;
                 ThumbnailScroller_SetVisibility((PartSelectionScreen + 44), 0);
-                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], 0x47FF4E7C, "MENUFADEOUT", 1);
+                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], CT_bStringHash("_EVENT_HANDLER_"), "MENUFADEOUT", 1);
                 MakeFrontendSound(8, PartSelectionScreen[12]);
                 break;
             }
@@ -1436,7 +1502,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
     }
 
     // PAD_BACK
-    case 0x911AB364:
+    case CT_bStringHash("PAD_BACK"):
     {
         if (*((BYTE*)PartSelectionScreen + 473)) {
             PartSelectionScreen_StopBrowsingParts(PartSelectionScreen, EDX_Unused, 1);
@@ -1461,9 +1527,9 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
             *((BYTE*)PartSelectionScreen + 123) = 0;
             ThumbnailScroller_SetVisibility((PartSelectionScreen + 19), 0);
 
-            if (!FEngIsScriptRunning_Pkg((const char*)PartSelectionScreen[1], 0x47FF4E7C, 0xDE6EFF34)) // FORWARD
+            if (!FEngIsScriptRunning_Pkg((const char*)PartSelectionScreen[1], CT_bStringHash("_EVENT_HANDLER_"), CT_bStringHash("FORWARD")))
             {
-                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], 0x47FF4E7C, "FORWARD", 1); // FORWARD
+                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], CT_bStringHash("_EVENT_HANDLER_"), "FORWARD", 1); // FORWARD
             }
 
             *((BYTE*)PartSelectionScreen + 466) = 0;
@@ -1482,19 +1548,19 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
                 0x1FAB5998, // btn 2
                 0x1FAB5998, // default
                 1,
-                0xD76E0B5A // SHOP_EXIT_CONFIRMATION
+                CT_bStringHash("SHOP_EXIT_CONFIRMATION")
             );
             dword_838970 = 0xB4623F67;
             *((BYTE*)PartSelectionScreen + 466) = 0;
             *((BYTE*)PartSelectionScreen + 123) = 0;
             ThumbnailScroller_SetVisibility((PartSelectionScreen + 19), 0);
-            FEngSetScript_Pkg((const char*)PartSelectionScreen[1], 0x47FF4E7C, "MENUFADEOUT", 1);
+            FEngSetScript_Pkg((const char*)PartSelectionScreen[1], CT_bStringHash("_EVENT_HANDLER_"), "MENUFADEOUT", 1);
         }
         break;
     }
 
     // EXIT_COMPLETE
-    case 0xE1FDE1D1:
+    case CT_bStringHash("EXIT_COMPLETE"):
     {
         if (*((BYTE*)PartSelectionScreen + 474))
         {
@@ -1512,7 +1578,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
         {
             if (*((BYTE*)PartSelectionScreen + 469))
             {
-                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], 0x47FF4E7C, "CALL", 1);
+                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], CT_bStringHash("_EVENT_HANDLER_"), "CALL", 1);
                 *((BYTE*)PartSelectionScreen + 123) = 0;
                 *((BYTE*)PartSelectionScreen + 223) = 0;
                 *((BYTE*)PartSelectionScreen + 466) = 1;
@@ -1520,7 +1586,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
             }
             else if (*((BYTE*)PartSelectionScreen + 467))
             {
-                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], 0x47FF4E7C, "MENUFADE", 1);
+                FEngSetScript_Pkg((const char*)PartSelectionScreen[1], CT_bStringHash("_EVENT_HANDLER_"), "MENUFADE", 1);
                 *((BYTE*)PartSelectionScreen + 123) = 0;
                 *((BYTE*)PartSelectionScreen + 223) = 0;
                 *((BYTE*)PartSelectionScreen + 466) = 1;
@@ -1548,12 +1614,12 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
     }
 
     // PAD_UP
-    case 0x72619778:
+    case CT_bStringHash("PAD_UP"):
         PartSelectionScreen_ScrollVertical(PartSelectionScreen, -1);
         break;
 
         // INIT_COMPLETE
-    case 0x35F8620B:
+    case CT_bStringHash("INIT_COMPLETE"):
         PartSelectionScreen_UnsetControlMask();
         *((BYTE*)PartSelectionScreen + 475) = 1;
         *((BYTE*)PartSelectionScreen + 123) = 1;
@@ -1574,7 +1640,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
 
         PlayerCareerState_BuyCarPart((DWORD*)ThePlayerCareer, slot, selected);
         CarCustomizeManager_InstallPart((DWORD*)gCarCustomizeManager, slot, selected);
-        FEPrintf((const char*)PartSelectionScreen[1], 0xEB3A688A, "%$d", *(int*)PlayerCash);
+        FEPrintf((const char*)PartSelectionScreen[1], CT_bStringHash("PLAYER_CASH"), "%$d", *(int*)PlayerCash);
 
         *((BYTE*)PartSelectionScreen + 123) = 1;
         ThumbnailScroller_SetVisibility((PartSelectionScreen + 19), 1);
@@ -1636,16 +1702,16 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
                         *APartNode = (DWORD)&l_head;
                     }
                 }
-                if (*(DWORD*)RideInfo_GetPart((RideInfo*)gTheRideInfo, slot) == 0xC8D313AC) // CARBON FIBRE NONE
+                if (*(DWORD*)RideInfo_GetPart((RideInfo*)gTheRideInfo, slot) == CT_bStringHash("CARBON FIBRE NONE"))
                 {
                     TheCarPart = (DWORD*)l_head[2];
-                    if (*(DWORD*)TheCarPart == 0xC8D313AC) // CARBON FIBRE NONE
+                    if (*(DWORD*)TheCarPart == CT_bStringHash("CARBON FIBRE NONE"))
                         TheCarPart = (DWORD*)l_tail[2];
                 }
                 else
                 {
                     TheCarPart = (DWORD*)l_head[2];
-                    if (*(DWORD*)TheCarPart != 0xC8D313AC) // CARBON FIBRE NONE
+                    if (*(DWORD*)TheCarPart != CT_bStringHash("CARBON FIBRE NONE"))
                         TheCarPart = (DWORD*)l_tail[2];
                 }
                 if (*(int*)_FEDatabase == 1 && !CarCustomizeManager_IsPartPurchased((DWORD*)gCarCustomizeManager, slot, TheCarPart))
@@ -1679,7 +1745,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
                     TheCarPart
                 );
 
-                if (TheCarPart && CarPart_GetAppliedAttributeUParam(TheCarPart, 0x39DD714, 0))
+                if (TheCarPart && CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("REMAP"), 0))
                 {
                     *(DWORD**)0x839BB8 = TheCarPart;
                     dword_8389A0 = 1;
@@ -1700,7 +1766,7 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
         
         *((BYTE*)PartSelectionScreen + 123) = 1;
         ThumbnailScroller_SetVisibility((PartSelectionScreen + 19), 1);
-        FEngSetScript_Pkg((const char*)PartSelectionScreen[1], 0x47FF4E7C, "MENUFADE", 1);
+        FEngSetScript_Pkg((const char*)PartSelectionScreen[1], CT_bStringHash("_EVENT_HANDLER_"), "MENUFADE", 1);
         break;
     }
     // Message: Set some internal toggle
@@ -1722,11 +1788,11 @@ void __fastcall PartSelectionScreen_NotificationMessage(PartSelectionScreen* scr
         {
             *((BYTE*)PartSelectionScreen + 223) = 1;
             ThumbnailScroller_SetVisibility((PartSelectionScreen + 44), 1);
-            FEngSetScript_Pkg((const char*)PartSelectionScreen[1], 0x47FF4E7C, "UNDIM", 1);
+            FEngSetScript_Pkg((const char*)PartSelectionScreen[1], CT_bStringHash("_EVENT_HANDLER_"), "UNDIM", 1);
         }
         else
         {
-            FEngSetScript_Pkg((const char*)PartSelectionScreen[1], 0x47FF4E7C, "MENUFADE", 1);
+            FEngSetScript_Pkg((const char*)PartSelectionScreen[1], CT_bStringHash("_EVENT_HANDLER_"), "MENUFADE", 1);
         }
         break;
     }

@@ -22,3 +22,5 @@ static_assert(offsetof(DriverInfo, CurrentRideInfoData) == 0x10, "DriverInfo::Cu
 static_assert(offsetof(DriverInfo, bOnlineDriver) == 0x900, "DriverInfo::bOnlineDriver");
 static_assert(offsetof(DriverInfo, DesiredCarType) == 0x908, "DriverInfo::DesiredCarType");
 static_assert(offsetof(DriverInfo, DriverName) == 0x90C, "DriverInfo::DriverName[16]");
+
+#define DRIVER_TYPE_TRAFFIC 3

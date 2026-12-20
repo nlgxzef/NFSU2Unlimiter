@@ -167,6 +167,10 @@ bool IsRimAvailable(int CarTypeID, DWORD* CarPart, DWORD BrandNameHash)
     if (!CarPart)
         return 0;
 
+    // Rear-only rims (<rim>_REAR) are set by the rim they belong to, never picked on their own
+    if (CarPart_GetAppliedAttributeUParam(CarPart, CT_bStringHash("REAR"), 0))
+        return 0;
+
     CarTypeInfo = GetCarTypeInfo(CarTypeID);
 
     if ((((::CarPart*)CarPart)->GroupNumber_UpgradeLevel & 0xE0) != 0 || (BrandNameHash != CT_bStringHash("STOCK")))
@@ -212,7 +216,7 @@ void __fastcall ChooseRimBrand_NotificationMessage(ChooseRimBrand* screen, void*
         break;
     case CT_bStringHash("SAME_AS_REAR"):
         IconScrollerMenu_NotificationMessage(screen, message, fe_obj, param1, param2);
-        CarCustomizeManager_InstallPart((DWORD*)gCarCustomizeManager, CARSLOTID_FRONT_WHEEL, (DWORD*)OtherPart);
+        CarCustomizeManager_InstallPart((DWORD*)gCarCustomizeManager, CARSLOTID_FRONT_WHEEL, RideInfo_GetFrontWheelPart((RideInfo*)gTheRideInfo, (DWORD*)OtherPart));
         IconScrollerMenu_StopDim(screen);
         break;
     case CT_bStringHash("BUTTON_PRESSED"):

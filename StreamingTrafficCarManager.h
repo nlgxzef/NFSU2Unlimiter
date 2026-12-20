@@ -45,3 +45,42 @@ void __fastcall StreamingTrafficCarManager_ResetStats(DWORD* manager, void* EDX_
 	StreamingTrafficCarManager_ResetStats_Game(manager);
 	StreamingTrafficCarManager_ApplyRandomSkins((StreamingTrafficCarManager*)manager, EDX_Unused);
 }
+
+// StreamingTrafficCarManager::SetInitialDesiredCarTypes: give traffic car types to traffic drivers only
+void __declspec(naked) StreamingTrafficCarManager_SetInitialDesiredCarTypes_PlayerTrafficCarFixCodeCave()
+{
+	_asm
+	{
+		mov dword ptr[esp + 0x18], ebx // original instruction (DriverInfo)
+		cmp [eax + edx]CarTypeInfo.UsageType, 2
+		jne NotTraffic
+		cmp [ebx]DriverInfo.DriverType, DRIVER_TYPE_TRAFFIC
+		jne NotTraffic
+
+		push 0x412C8E
+		retn
+
+		NotTraffic :
+		push 0x412D75
+			retn
+	}
+}
+
+// StreamingTrafficCarManager::UnloadEverything: reset traffic drivers' rides only
+void __declspec(naked) StreamingTrafficCarManager_UnloadEverything_PlayerTrafficCarFixCodeCave()
+{
+	_asm
+	{
+		cmp [eax + ecx]CarTypeInfo.UsageType, 2
+		jne NotTraffic
+		cmp [edi]DriverInfo.DriverType, DRIVER_TYPE_TRAFFIC
+		jne NotTraffic
+
+		push 0x4201AC // RideInfo = DummyRideInfo
+		retn
+
+		NotTraffic :
+		push 0x4201BF
+			retn
+	}
+}

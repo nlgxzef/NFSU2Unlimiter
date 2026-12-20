@@ -427,7 +427,7 @@ DWORD __fastcall ChoosePerformancePackages_GetLangHashForPackageLevel(ChoosePerf
 
 int GetEndPerfPackageEnum()
 {
-    if (*(int*)0x863444 && *(int*)0x86344C && *(DWORD*)(*(int*)0x86344C + 56) == 0x7FC8D0D0) return 3;
+    if (*(int*)0x863444 && *(int*)0x86344C && *(DWORD*)(*(int*)0x86344C + 56) == CT_bStringHash("CC_MEGALOW")) return 3;
     return 4;
 }
 

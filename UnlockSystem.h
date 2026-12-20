@@ -1,10 +1,31 @@
 #pragma once
 
-#include "stdafx.h"
-#include "GlobalVariables.h"
 #include "InGameFunctions.h"
+#include "GlobalVariables.h"
+#include "CarPart.h"
 #include "Specialties.h"
 #include "FeCarLimits.h"
+
+// The game's UnlockSystem::IsCarPartUnlocked from its third instruction, after the hook's jump.
+void __declspec(naked) UnlockSystem_IsCarPartUnlocked_Original()
+{
+	_asm
+	{
+		push ecx
+		mov al, byte ptr ds : [_UnlockAllThings]
+		push 0x52A016
+		retn
+	}
+}
+
+// 0x52A010 UnlockSystem::IsCarPartUnlocked: every part list, shop and garage asks it, in career and in quick race.
+// The game's UnlockAllThings unlocks the parts with conditions too, as it does every part.
+bool __cdecl UnlockSystem_IsCarPartUnlocked_Hook(int UnlockFilter, int CarSlotID, CarPart* car_part, int Unk)
+{
+	if (!*(bool*)_UnlockAllThings && !CarPart_IsUnlockConditionMet(car_part)) return false;
+
+	return ((bool(__cdecl*)(int, int, CarPart*, int))UnlockSystem_IsCarPartUnlocked_Original)(UnlockFilter, CarSlotID, car_part, Unk);
+}
 
 // Keeps the career garage to parts the player actually bought.
 //
@@ -38,17 +59,16 @@
 
 bool GarageShowsOwnedPartsOnly = false;
 
-// GetCurrentCareerCar ends in retn 4, so it takes the career car key as a stack argument and cleans
+// GetCareerCarByHandle ends in retn 4, so it takes the career car key as a stack argument and cleans
 // it up itself. Declaring it without one made every call eat four bytes of the caller's stack.
-DWORD* (__thiscall* PlayerCareerState_GetCurrentCareerCar)(DWORD* This, DWORD CareerCarKey) = (DWORD * (__thiscall*)(DWORD*, DWORD))0x503680;
+DWORD* (__thiscall* FEPlayerCarDB_GetCareerCarByHandle)(DWORD* This, DWORD CareerCarKey) = (DWORD * (__thiscall*)(DWORD*, DWORD))0x503680;
 bool(__thiscall* OwnedPartInventory_OwnsCarPart)(DWORD* This, int CarSlotID, DWORD* CarPart) = (bool(__thiscall*)(DWORD*, int, DWORD*))0x503DB0;
 
-#define ThePlayerCareer 0x83AD90
 #define gCurrentCareerCarKey 0x863480 // what IsCarPartUnlocked passes at 0x515518
 
 DWORD* GetCareerCar()
 {
-	return PlayerCareerState_GetCurrentCareerCar((DWORD*)ThePlayerCareer, *(DWORD*)gCurrentCareerCarKey);
+	return FEPlayerCarDB_GetCareerCarByHandle((DWORD*)_FEPlayerCarDBPlayer1, *(DWORD*)gCurrentCareerCarKey);
 }
 
 bool DoesPlayerOwnCarPart(int CarSlotID, DWORD* CarPart)

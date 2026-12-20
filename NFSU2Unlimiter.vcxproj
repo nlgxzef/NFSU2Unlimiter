@@ -171,7 +171,6 @@ copy "$(TargetDir)*.pdb" "G:\Oyunlar\Need for Speed Underground 2 Dirty\scripts"
     <ClInclude Include="ChooseRimBrand.h" />
     <ClInclude Include="ChooseSpinnerBrand.h" />
     <ClInclude Include="ChooseVinylLayerScreen.h" />
-    <ClInclude Include="CodeCaves.h" />
     <ClInclude Include="Color.h" />
     <ClInclude Include="CompleatCarPhysicsInfo.h" />
     <ClInclude Include="CustomHUD_Browser.h" />
@@ -218,7 +217,6 @@ copy "$(TargetDir)*.pdb" "G:\Oyunlar\Need for Speed Underground 2 Dirty\scripts"
     <ClInclude Include="StreamingTrafficCar.h" />
     <ClInclude Include="ThumbnailNode.h" />
     <ClInclude Include="ThumbnailScroller.h" />
-    <ClInclude Include="GarageFilter.h" />
     <ClInclude Include="GarageMainScreen.h" />
     <ClInclude Include="GlobalVariables.h" />
     <ClInclude Include="Helpers.h" />
@@ -249,6 +247,8 @@ copy "$(TargetDir)*.pdb" "G:\Oyunlar\Need for Speed Underground 2 Dirty\scripts"
     <ClInclude Include="RidePhysicsInfo.h" />
     <ClInclude Include="RidePhysicsInfoStruct.h" />
     <ClInclude Include="RimsBrowser.h" />
+    <ClInclude Include="CubicCameraMover.h" />
+    <ClInclude Include="HeadlightProjection.h" />
     <ClInclude Include="SelectCarCameraMover.h" />
     <ClInclude Include="SlotOverride.h" />
     <ClInclude Include="Specialties.h" />
@@ -260,9 +260,11 @@ copy "$(TargetDir)*.pdb" "G:\Oyunlar\Need for Speed Underground 2 Dirty\scripts"
     <ClInclude Include="targetver.h" />
     <ClInclude Include="TerrainTypeInfo.h" />
     <ClInclude Include="TexturePainter.h" />
+    <ClInclude Include="TrackLoader.h" />
     <ClInclude Include="UnlimiterData.h" />
     <ClInclude Include="UnlimiterStuff.h" />
     <ClInclude Include="UnlockablesMap.h" />
+    <ClInclude Include="UnlockSystem.h" />
     <ClInclude Include="UsedCarTextureInfo.h" />
     <ClInclude Include="UserCalls.h" />
   </ItemGroup>

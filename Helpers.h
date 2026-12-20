@@ -121,18 +121,44 @@ int GetCarTypeIDFromHash(DWORD CarTypeNameHash)
 	return ReplacementCar;
 }
 
+// Gives the cars without a performance config table in the file the loaded ones in turn, starting over from the first
 void FillUpPerformanceConfig()
 {
-	int PerfConfigFilledSize = 0;
+	int NumLoaded = 0;
+	while (NumLoaded < MAX_PERF_CONFIG_TABLES && PerfConfigTables[NumLoaded].Configs) NumLoaded++;
+	if (!NumLoaded) return;
 
-	for (int i = 0; i < 512; i++)
-	{
-		if (PerfConfigTables[i]) PerfConfigFilledSize++;
-		else
-		{
-			PerfConfigTables[i] = PerfConfigTables[i - PerfConfigFilledSize];
-		}
-	}
+	for (int i = NumLoaded; i < MAX_PERF_CONFIG_TABLES; i++) PerfConfigTables[i] = PerfConfigTables[i - NumLoaded];
+}
+
+void __declspec(naked) LoaderPerformanceConfigChunk_PerformanceConfigFixCodeCave()
+{
+	_asm mov eax, 1;
+	_asm pushad;
+
+	FillUpPerformanceConfig();
+
+	_asm popad;
+	_asm push 0x5994C0;
+	_asm retn;
+}
+
+// 0x61B67C
+int IsUG1_Hash(DWORD CarTypeNameHash)
+{
+	return IsUG1(GetCarTypeIDFromHash(CarTypeNameHash));
+}
+
+// 0x61B686
+int IsUG2_Hash(DWORD CarTypeNameHash)
+{
+	return IsUG2(GetCarTypeIDFromHash(CarTypeNameHash));
+}
+
+// 0x61B68E
+int IsSUV_Hash(DWORD CarTypeNameHash)
+{
+	return IsSUV(GetCarTypeIDFromHash(CarTypeNameHash));
 }
 
 bool IsMenuEmpty_BodyShop(int CarTypeID)

@@ -1,6 +1,6 @@
 #include "stdio.h"
 #include "InGameFunctions.h"
-#include "GarageFilter.h"
+#include "UnlockSystem.h"
 
 DWORD GetCarTypeNameHashFromFECarConfig()
 {
@@ -72,7 +72,7 @@ void __fastcall IceSelectionScreen_StartBrowsingParts(IceSelectionScreen* screen
 
 	IceHelpBarButton1Text = Text;
 	IceSelectionScreen_SetExtraFunctionTextVisibility(screen, 1);
-	FEngSetLanguageHash(screen->PackageName, 0xA936C3A2, Text);
+	FEngSetLanguageHash(screen->PackageName, CT_bStringHash("CUSTOMIZE"), Text);
 	sub_54E6E0(*(DWORD**)0x8384D8, ICE_HELPBAR_BUTTON1_MASK, "UI_ICEMAIN.fng");
 }
 

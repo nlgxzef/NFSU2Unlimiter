@@ -16,167 +16,41 @@ inline RideInfo* RidePhysicsInfo_GetRideInfo(RidePhysicsInfo* ride_physics_info)
 }
 
 
-void __fastcall RidePhysicsInfo_RebuildPhysicsInfo(RidePhysicsInfo* ride_physics_info, void* EDX_Unused, int PhysicsType, bool ShouldComputeMiscStats, float a4)
+// 0x5B4DFC: RidePhysicsInfo::RebuildPhysicsInfo, its only call. The game builds the car's physics from the car type's values,
+// then the wheels take the custom attributes. The rest of RebuildPhysicsInfo is the game's own.
+void __fastcall CompleatCarPhysicsInfo_BuildCarPhysicsInfo_Hook(CompleatCarPhysicsInfo* ccpi, void* EDX_Unused, CarPhysicsInfo* info, PhysicsUpgradeSpecification* upgrades, bool a4)
 {
-    CarTypeInfo* car_type; // edi
-    float v6; // st7
-    float v7; // st6
-    float v8; // st7
-    char v9; // cl
-    int v10; // edx
-    float v11; // [esp+4h] [ebp-8h]
-    CompleatCarPhysicsInfo ccpi; // copy of the car type's physics values
-    float a4a; // [esp+18h] [ebp+Ch]
+    CompleatCarPhysicsInfo_BuildCarPhysicsInfo((float*)ccpi, (float*)info, (float*)upgrades, a4);
 
-    float* PerformanceClassRange = (float*)_PerformanceClassRange;
-    float flt_7A1A80 = *(float*)0x7A1A80;
+    RidePhysicsInfo* ride_physics_info = (RidePhysicsInfo*)((BYTE*)info - offsetof(RidePhysicsInfo, mCarPhysicsInfo));
+    RideInfo* ride_info = RidePhysicsInfo_GetRideInfo(ride_physics_info);
+    WheelInfo* Wheels = info->Wheels; // 0 fl, 1 fr, 2 rr, 3 rl
 
-    if (ride_physics_info->Type != -1)
-    {
-        car_type = (CarTypeInfo*)GetCarTypeInfo(ride_physics_info->Type);
+    // Track width
+    float FrontTireOffset, RearTireOffset;
+    RideInfo_GetBodyTireOffsets(ride_info, &FrontTireOffset, &RearTireOffset); // the same sum the rendering uses
+    Wheels[0].YRenderOffset += FrontTireOffset;
+    Wheels[0].WideBodyYRenderOffset += FrontTireOffset;
+    Wheels[1].YRenderOffset -= FrontTireOffset;
+    Wheels[1].WideBodyYRenderOffset -= FrontTireOffset;
+    Wheels[2].YRenderOffset -= RearTireOffset;
+    Wheels[2].WideBodyYRenderOffset -= RearTireOffset;
+    Wheels[3].YRenderOffset += RearTireOffset;
+    Wheels[3].WideBodyYRenderOffset += RearTireOffset;
 
-        memcpy(&ccpi, &car_type->PhysicsInfo, sizeof(ccpi));
-        WheelInfo* Wheels = ccpi.BasePhysicsInfo.Wheels; // 0 fl, 1 fr, 2 rr, 3 rl
+    // Tire width (skid marks), only from a visible wide body. Without the attribute, the car's own value stays.
+    // The radius isn't set here: the suspension adds it to its compression, so a larger one can bottom the car out. It's only drawn (CarRenderInfo_GetWheelRadius).
+    CarPart* WideBodyPart = ride_info->mPartsTable[CARSLOTID_WIDE_BODY];
+    if (!WideBodyPart || ride_info->mPartsEnabled[CARSLOTID_WIDE_BODY] != 1) return;
 
-        // get wheel offsets from rideinfo + custom attr
-        RideInfo* ride_info = RidePhysicsInfo_GetRideInfo(ride_physics_info);
-        CarPart* FenderPart = ride_info->mPartsTable[CARSLOTID_FENDER]; // FENDER
-        CarPart* QuarterPart = ride_info->mPartsTable[CARSLOTID_QUARTER]; // QUARTER
-        CarPart* WideBodyPart = ride_info->mPartsTable[CARSLOTID_WIDE_BODY]; // WIDE_BODY
-
-        // Check our custom attributes for track width
-        float FrontTireOffset = 0;
-        float RearTireOffset = 0;
-        float FrontTireWidth = Wheels[0].Width;
-        float RearTireWidth = Wheels[2].Width;
-        float FrontTireRadius = Wheels[0].Radius;
-        float RearTireRadius = Wheels[2].Radius;
-
-		bool HasWideBody = WideBodyPart && (ride_info->mPartsEnabled[CARSLOTID_WIDE_BODY] == 1);
-
-        if (HasWideBody) // check has WIDE_BODY and its visibility
-        {
-            FrontTireOffset = CarPart_GetAppliedAttributeFParam(WideBodyPart, EDX_Unused, CT_bStringHash("FRONT_TIRE_OFFSET"), 0.0f);
-            RearTireOffset = CarPart_GetAppliedAttributeFParam(WideBodyPart, EDX_Unused, CT_bStringHash("REAR_TIRE_OFFSET"), 0.0f);
-
-            FrontTireWidth = CarPart_GetAppliedAttributeFParam(WideBodyPart, EDX_Unused, CT_bStringHash("FRONT_TIRE_WIDTH"), -1.0f);
-            RearTireWidth = CarPart_GetAppliedAttributeFParam(WideBodyPart, EDX_Unused, CT_bStringHash("REAR_TIRE_WIDTH"), -1.0f);
-
-            FrontTireRadius = CarPart_GetAppliedAttributeFParam(WideBodyPart, EDX_Unused, CT_bStringHash("FRONT_TIRE_RADIUS"), -1.0f);
-            RearTireRadius = CarPart_GetAppliedAttributeFParam(WideBodyPart, EDX_Unused, CT_bStringHash("REAR_TIRE_RADIUS"), -1.0f);
-        }
-
-        bool TakeBodyOffsets = AccumulateTireOffsets || !HasWideBody;
-        
-        if (TakeBodyOffsets && FenderPart && (ride_info->mPartsEnabled[CARSLOTID_FENDER] == 1)) // check has FENDER and its visibility
-        {
-            FrontTireOffset += CarPart_GetAppliedAttributeFParam(FenderPart, EDX_Unused, CT_bStringHash("FRONT_TIRE_OFFSET"), 0.0f);
-        }
-        if (TakeBodyOffsets && QuarterPart && (ride_info->mPartsEnabled[CARSLOTID_QUARTER] == 1)) // check has QUARTER and its visibility
-        {
-            RearTireOffset += CarPart_GetAppliedAttributeFParam(QuarterPart, EDX_Unused, CT_bStringHash("REAR_TIRE_OFFSET"), 0.0f);
-        }
-        
-
-        // Set wheel offsets
-        Wheels[0].YRenderOffset += FrontTireOffset;
-        Wheels[0].WideBodyYRenderOffset += FrontTireOffset;
-        Wheels[1].YRenderOffset -= FrontTireOffset;
-        Wheels[1].WideBodyYRenderOffset -= FrontTireOffset;
-        Wheels[2].YRenderOffset -= RearTireOffset;
-        Wheels[2].WideBodyYRenderOffset -= RearTireOffset;
-        Wheels[3].YRenderOffset += RearTireOffset;
-        Wheels[3].WideBodyYRenderOffset += RearTireOffset;
-
-		// Set tire widths
-        if (FrontTireWidth != -1.0f)
-        {
-            Wheels[0].Width = FrontTireWidth; // fl
-            Wheels[1].Width = FrontTireWidth; // fr
-        }
-        if (RearTireWidth != -1.0f)
-        {
-            Wheels[2].Width = RearTireWidth; // rr
-            Wheels[3].Width = RearTireWidth; // rl
-        }
-        
-		// Set tire radius
-        if (FrontTireRadius != -1.0f)
-        {
-            Wheels[0].Radius = FrontTireRadius; // fl
-            Wheels[1].Radius = FrontTireRadius; // fr
-        }
-        if (RearTireRadius != -1.0f)
-        {
-            Wheels[2].Radius = RearTireRadius; // rr
-            Wheels[3].Radius = RearTireRadius; // rl
-        }
-		
-
-        float* CarPhysicsInfoPtr = (float*)&ride_physics_info->mCarPhysicsInfo;
-        float* UpgradesPtr = (float*)&ride_physics_info->mUpgrades;
-        float* AccelerationTablePtr = (float*)&ride_physics_info->AccelerationTable;
-
-        CompleatCarPhysicsInfo_BuildCarPhysicsInfo((float*)&ccpi, CarPhysicsInfoPtr, UpgradesPtr, a4);
-        CompleatCarPhysicsInfo_ApplyJunkmanUpgrades((float*)&ccpi, CarPhysicsInfoPtr, UpgradesPtr);
-        if (CustomPhysicsSpec_GetNumActiveTunings((DWORD*)&ride_physics_info->mCustomSpec) > 0)
-            CustomPhysicsSpec_RebuildCustomTunings((DWORD*)&ride_physics_info->mCustomSpec);
-        MakeAccelerationTable(AccelerationTablePtr, (float*)ride_physics_info);
-        if (car_type->UsageType)
-        {
-            ride_physics_info->CarClass = 3;
-        }
-        else
-        {
-            v11 = 0.0;
-            a4a = ride_physics_info->AccelerationTable.__base.MinArg;
-            if (a4a <= ride_physics_info->AccelerationTable.__base.MaxArg)
-            {
-                do
-                {
-                    v6 = Table_GetValue(AccelerationTablePtr, a4a);
-                    v7 = a4a * ride_physics_info->mCarPhysicsInfo.Aero.Drag * a4a / ride_physics_info->mCarPhysicsInfo.Body.Mass;
-                    if (v6 < v7)
-                        break;
-                    v11 = (v6 - v7) * flt_7A1A80 + v11;
-                    v8 = flt_7A1A80 + a4a;
-                    a4a = v8;
-                } while (v8 <= ride_physics_info->AccelerationTable.__base.MaxArg);
-            }
-            ride_physics_info->field_008 = v11;
-            v9 = 3;
-            v10 = 3;
-            while (v11 <= PerformanceClassRange[v10])
-            {
-                if (--v10 < 0)
-                    goto LABEL_13;
-            }
-            v9 = 3 - v10;
-        LABEL_13:
-            ride_physics_info->CarClass = v9;                // CalculateCarClass
-            if (ShouldComputeMiscStats)
-                RidePhysicsInfo_ComputeMiscStats((DWORD*)ride_physics_info);
-        }
-        switch (PhysicsType)
-        {
-        case 3:
-            CompleatCarPhysicsInfo_TuneForDrift((float*)&ccpi, CarPhysicsInfoPtr, UpgradesPtr);
-            MakeAccelerationTable(AccelerationTablePtr, (float*)ride_physics_info);
-            break;
-        case 10:
-        case 5:
-            CompleatCarPhysicsInfo_TuneForShortTrack((float*)&ccpi, CarPhysicsInfoPtr, UpgradesPtr);
-            MakeAccelerationTable(AccelerationTablePtr, (float*)ride_physics_info);
-            break;
-        case 2:
-            CompleatCarPhysicsInfo_TuneForDragRace((float*)&ccpi, CarPhysicsInfoPtr, UpgradesPtr);
-            MakeAccelerationTable(AccelerationTablePtr, (float*)ride_physics_info);
-            break;
-        }
-    }
+    Wheels[0].Width = CarPart_GetAppliedAttributeFParam(WideBodyPart, nullptr, CT_bStringHash("FRONT_TIRE_WIDTH"), Wheels[0].Width);
+    Wheels[1].Width = CarPart_GetAppliedAttributeFParam(WideBodyPart, nullptr, CT_bStringHash("FRONT_TIRE_WIDTH"), Wheels[1].Width);
+    Wheels[2].Width = CarPart_GetAppliedAttributeFParam(WideBodyPart, nullptr, CT_bStringHash("REAR_TIRE_WIDTH"), Wheels[2].Width);
+    Wheels[3].Width = CarPart_GetAppliedAttributeFParam(WideBodyPart, nullptr, CT_bStringHash("REAR_TIRE_WIDTH"), Wheels[3].Width);
 }
 
-float __fastcall RidePhysicsInfo_GetCamberPercent(RidePhysicsInfo* ride_physics_info, void* EDX_Unused)
+// Camber of one axle: the body kit's CAMBER (both axles) plus its FRONT_CAMBER or REAR_CAMBER, then the car's [Physics] values
+float RidePhysicsInfo_GetAxleCamberPercent(RidePhysicsInfo* ride_physics_info, bool rear)
 {
     int CarTypeID = ride_physics_info->Type;
     float result = .0f;
@@ -188,7 +62,8 @@ float __fastcall RidePhysicsInfo_GetCamberPercent(RidePhysicsInfo* ride_physics_
 	CarPart* BodyKitPart = ride_info->mPartsTable[CARSLOTID_WIDE_BODY];
     if (BodyKitPart && (ride_info->mPartsEnabled[CARSLOTID_WIDE_BODY] == 1)) // check has WIDE_BODY and its visibility
     {
-        result += CarPart_GetAppliedAttributeFParam(BodyKitPart, EDX_Unused, CT_bStringHash("CAMBER"), 0.0f);
+        result += CarPart_GetAppliedAttributeFParam(BodyKitPart, nullptr, CT_bStringHash("CAMBER"), 0.0f);
+        result += CarPart_GetAppliedAttributeFParam(BodyKitPart, nullptr, rear ? CT_bStringHash("REAR_CAMBER") : CT_bStringHash("FRONT_CAMBER"), 0.0f);
 	}
 
     // Check performance parts
@@ -199,4 +74,10 @@ float __fastcall RidePhysicsInfo_GetCamberPercent(RidePhysicsInfo* ride_physics_
         result += CarConfigs[CarTypeID].Physics.CamberCoilOver;
 
     return result;
+}
+
+// Replaces RidePhysicsInfo::GetCamberPercent in the vanilla Render and RenderFast, which only camber the front wheels
+float __fastcall RidePhysicsInfo_GetCamberPercent(RidePhysicsInfo* ride_physics_info, void* EDX_Unused)
+{
+    return RidePhysicsInfo_GetAxleCamberPercent(ride_physics_info, false);
 }

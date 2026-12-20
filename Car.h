@@ -14,7 +14,9 @@ struct Car
 	int NumWheelsOnGround;
 	BYTE _pad428[0xA8];
 	int Gear;
-	BYTE _pad4D4[0xF0];
+	BYTE _pad4D4[0x80];
+	struct CarRenderInfo* pRenderInfo;
+	BYTE _pad558[0x6C];
 	char mTopology[0x314];
 	BYTE _pad8D8[0x65];
 	bool HeadlightsOn;
@@ -29,6 +31,7 @@ static_assert(offsetof(Car, pDriverInfo) == 0x14, "Car::pDriverInfo");
 static_assert(offsetof(Car, pControls) == 0x30, "Car::pControls");
 static_assert(offsetof(Car, pCollisionVolume) == 0x3C, "Car::pCollisionVolume");
 static_assert(offsetof(Car, WheelAttached) == 0x3F4, "Car::WheelAttached");
+static_assert(offsetof(Car, pRenderInfo) == 0x554, "Car::pRenderInfo");
 static_assert(offsetof(Car, mTopology) == 0x5C4, "Car::mTopology");
 static_assert(offsetof(Car, NumWheelsOnGround) == 0x424, "Car::NumWheelsOnGround");
 static_assert(offsetof(Car, Gear) == 0x4D0, "Car::Gear");

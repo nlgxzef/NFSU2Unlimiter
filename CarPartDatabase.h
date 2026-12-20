@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CarPart.h"
+#include "Helpers.h"
 
 struct CarPartIndex
 {
@@ -46,3 +47,18 @@ struct CarPartDatabase
 };
 
 CarPartDatabase* DBCarPart;
+
+void __declspec(naked) CarPartDatabase_GetCarPartDirect_IsSUVUnInlineCodeCave()
+{
+	_asm
+	{
+		mov dword ptr ds : [esp + 0x28] , eax // IsUG2 result
+
+		push ebp
+		call IsSUV_Hash
+		mov dword ptr ds : [esp + 0x20] , eax
+		add esp, 4
+		push 0x61B6BA
+		retn
+	}
+}
