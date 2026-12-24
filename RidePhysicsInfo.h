@@ -38,15 +38,15 @@ void __fastcall CompleatCarPhysicsInfo_BuildCarPhysicsInfo_Hook(CompleatCarPhysi
     Wheels[3].YRenderOffset += RearTireOffset;
     Wheels[3].WideBodyYRenderOffset += RearTireOffset;
 
-    // Tire width (skid marks), only from a visible wide body. Without the attribute, the car's own value stays.
+    // Tire width (skid marks), only from the visible wide body or body. Without the attribute, the car's own value stays.
     // The radius isn't set here: the suspension adds it to its compression, so a larger one can bottom the car out. It's only drawn (CarRenderInfo_GetWheelRadius).
-    CarPart* WideBodyPart = ride_info->mPartsTable[CARSLOTID_WIDE_BODY];
-    if (!WideBodyPart || ride_info->mPartsEnabled[CARSLOTID_WIDE_BODY] != 1) return;
+    CarPart* BodyKitPart = RideInfo_GetBodyKitPart(ride_info);
+    if (!BodyKitPart) return;
 
-    Wheels[0].Width = CarPart_GetAppliedAttributeFParam(WideBodyPart, nullptr, CT_bStringHash("FRONT_TIRE_WIDTH"), Wheels[0].Width);
-    Wheels[1].Width = CarPart_GetAppliedAttributeFParam(WideBodyPart, nullptr, CT_bStringHash("FRONT_TIRE_WIDTH"), Wheels[1].Width);
-    Wheels[2].Width = CarPart_GetAppliedAttributeFParam(WideBodyPart, nullptr, CT_bStringHash("REAR_TIRE_WIDTH"), Wheels[2].Width);
-    Wheels[3].Width = CarPart_GetAppliedAttributeFParam(WideBodyPart, nullptr, CT_bStringHash("REAR_TIRE_WIDTH"), Wheels[3].Width);
+    Wheels[0].Width = CarPart_GetAppliedAttributeFParam(BodyKitPart, nullptr, CT_bStringHash("FRONT_TIRE_WIDTH"), Wheels[0].Width);
+    Wheels[1].Width = CarPart_GetAppliedAttributeFParam(BodyKitPart, nullptr, CT_bStringHash("FRONT_TIRE_WIDTH"), Wheels[1].Width);
+    Wheels[2].Width = CarPart_GetAppliedAttributeFParam(BodyKitPart, nullptr, CT_bStringHash("REAR_TIRE_WIDTH"), Wheels[2].Width);
+    Wheels[3].Width = CarPart_GetAppliedAttributeFParam(BodyKitPart, nullptr, CT_bStringHash("REAR_TIRE_WIDTH"), Wheels[3].Width);
 }
 
 // Camber of one axle: the body kit's CAMBER (both axles) plus its FRONT_CAMBER or REAR_CAMBER, then the car's [Physics] values
@@ -59,8 +59,8 @@ float RidePhysicsInfo_GetAxleCamberPercent(RidePhysicsInfo* ride_physics_info, b
 	BYTE* PhysUpgSpec = (BYTE*)&ride_physics_info->mUpgrades;
 
 	// Check body kit if it has a custom camber attribute
-	CarPart* BodyKitPart = ride_info->mPartsTable[CARSLOTID_WIDE_BODY];
-    if (BodyKitPart && (ride_info->mPartsEnabled[CARSLOTID_WIDE_BODY] == 1)) // check has WIDE_BODY and its visibility
+	CarPart* BodyKitPart = RideInfo_GetBodyKitPart(ride_info);
+    if (BodyKitPart)
     {
         result += CarPart_GetAppliedAttributeFParam(BodyKitPart, nullptr, CT_bStringHash("CAMBER"), 0.0f);
         result += CarPart_GetAppliedAttributeFParam(BodyKitPart, nullptr, rear ? CT_bStringHash("REAR_CAMBER") : CT_bStringHash("FRONT_CAMBER"), 0.0f);

@@ -382,7 +382,7 @@ int PresetGroupCount(DWORD Flags); // defined further down
 
 // The rotation used to be two mirrored switch statements with a fall-through chain, which cannot
 // grow past one preset category. It is now an ordered list built per call from whatever actually
-// has cars in it, so adding a group needs no code.
+// has cars in it, so adding a group requires no code.
 // Whether the car select of the menu we are in offers the preset categories. Online and LAN have
 // a setting of their own: they used to ride on the quick race one, which left no way to have
 // presets in one and not the other.
@@ -633,7 +633,7 @@ void __declspec(naked) FEPlayerCarDB_GetCarRecordByHandleCodeCave()
 		popad
 		// Slot hash 0 means "no car in this slot" and turns up constantly while the collection
 		// is walked. The old check was a bare jbe, so 0 fell into the preset path, dec'd to -1
-		// and returned PresetCarsBase - 0x1C instead of null. Needs a lower bound and a null
+		// and returned PresetCarsBase - 0x1C instead of null. Requires a lower bound and a null
 		// base check; flags-only comparisons so nothing is clobbered on the fallthrough.
 		cmp dword ptr[esp + 4], 0
 		je NotPreset

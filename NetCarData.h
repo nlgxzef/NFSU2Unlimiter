@@ -59,7 +59,7 @@
 //
 // This makes a modded game safe to join. It does not make an unmodded game safe from a modded
 // car: an unmodded game reads 7 and 15 bit cars with 6 and 14 bits and has no fix, and only the
-// sender choosing unmodded widths when the car fits in them can help it, which needs every
+// sender choosing unmodded widths when the car fits in them can help it, which requires every
 // Unlimiter game it talks to to read those widths first.
 
 #define NETCAR_QUANTIZERS 0x89CF48

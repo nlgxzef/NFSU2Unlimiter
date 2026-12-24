@@ -56,7 +56,7 @@ FEObject* ThumbnailScroller_AddNodeWithIcon(ThumbnailScroller* scroller, Thumbna
     if (obj && obj->Handle != icon)
     {
         obj->Handle = icon;
-        obj->Flags |= 0x400000u; // needs refresh
+        obj->Flags |= 0x400000u; // requires refresh
     }
     return obj;
 }

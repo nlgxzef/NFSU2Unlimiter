@@ -786,7 +786,16 @@ void __fastcall CarRenderInfo_TriggerEffect(CarRenderInfo* car_render_info, void
 	CarRenderInfo_TriggerEffect_Game((DWORD*)car_render_info, CarEffect, power, terrain_type, position, &stance.position, &stance.matrix, bV3_2);
 }
 
-// FRONT_TIRE_OFFSET / REAR_TIRE_OFFSET of the visible body parts, added up: the WIDE_BODY's, the FENDER's (front) and QUARTER's (rear)
+// The part the body kit's wheel attributes are read from: the visible WIDE_BODY, or the BODY while no wide body is on
+CarPart* RideInfo_GetBodyKitPart(RideInfo* ride)
+{
+	if (!ride) return nullptr;
+	CarPart* WideBodyPart = ride->mPartsTable[CARSLOTID_WIDE_BODY];
+	if (WideBodyPart && ride->mPartsEnabled[CARSLOTID_WIDE_BODY] == 1) return WideBodyPart;
+	return ride->mPartsEnabled[CARSLOTID_BODY] == 1 ? ride->mPartsTable[CARSLOTID_BODY] : nullptr;
+}
+
+// FRONT_TIRE_OFFSET / REAR_TIRE_OFFSET of the visible body parts, added up: the WIDE_BODY's (or BODY's), the FENDER's (front) and QUARTER's (rear)
 // and the attachments' (CARSLOTID_DAMAGE_FRONT + i), each only while its part is on. Used by rendering and physics.
 void RideInfo_GetBodyTireOffsets(RideInfo* ride, float* FrontTireOffset, float* RearTireOffset)
 {
@@ -797,12 +806,11 @@ void RideInfo_GetBodyTireOffsets(RideInfo* ride, float* FrontTireOffset, float* 
 	DWORD FrontHash = CT_bStringHash("FRONT_TIRE_OFFSET");
 	DWORD RearHash = CT_bStringHash("REAR_TIRE_OFFSET");
 
-	CarPart* WideBodyPart = ride->mPartsTable[CARSLOTID_WIDE_BODY];
-	bool HasWideBody = WideBodyPart && (ride->mPartsEnabled[CARSLOTID_WIDE_BODY] == 1);
-	if (HasWideBody)
+	CarPart* BodyKitPart = RideInfo_GetBodyKitPart(ride);
+	if (BodyKitPart)
 	{
-		*FrontTireOffset += CarPart_GetAppliedAttributeFParam(WideBodyPart, nullptr, FrontHash, 0.0f);
-		*RearTireOffset += CarPart_GetAppliedAttributeFParam(WideBodyPart, nullptr, RearHash, 0.0f);
+		*FrontTireOffset += CarPart_GetAppliedAttributeFParam(BodyKitPart, nullptr, FrontHash, 0.0f);
+		*RearTireOffset += CarPart_GetAppliedAttributeFParam(BodyKitPart, nullptr, RearHash, 0.0f);
 	}
 
 	CarPart* FenderPart = ride->mPartsTable[CARSLOTID_FENDER];
@@ -829,7 +837,7 @@ void __fastcall CarRenderInfo_UpdateWheelYRenderOffset(CarRenderInfo* car_render
 	DWORD* RearWheelPart; // eax
 	DWORD* FenderPart;
 	DWORD* QuarterPart;
-	DWORD* WideBodyPart;
+	CarPart* BodyKitPart;
 	int i; // edi
 	int WheelID;
 	float* WheelWidthOffsets; // ebp
@@ -860,7 +868,7 @@ void __fastcall CarRenderInfo_UpdateWheelYRenderOffset(CarRenderInfo* car_render
 			RearWheelPart = (DWORD*)ride->mPartsTable[CARSLOTID_REAR_WHEEL]; // REAR_WHEEL
 			FenderPart = (DWORD*)ride->mPartsTable[CARSLOTID_FENDER]; // FENDER
 			QuarterPart = (DWORD*)ride->mPartsTable[CARSLOTID_QUARTER]; // QUARTER
-			WideBodyPart = (DWORD*)ride->mPartsTable[CARSLOTID_WIDE_BODY]; // WIDE_BODY
+			BodyKitPart = RideInfo_GetBodyKitPart(ride); // WIDE_BODY or BODY
 		}
 		else
 		{
@@ -868,7 +876,7 @@ void __fastcall CarRenderInfo_UpdateWheelYRenderOffset(CarRenderInfo* car_render
 			RearWheelPart = 0;
 			FenderPart = 0;
 			QuarterPart = 0;
-			WideBodyPart = 0;
+			BodyKitPart = 0;
 		}
 
 		// Check our custom attributes for track width
@@ -879,12 +887,10 @@ void __fastcall CarRenderInfo_UpdateWheelYRenderOffset(CarRenderInfo* car_render
 		WheelWidthOffsets = car_render_info->WheelWidths; // [4]
 		WheelOffsets = &car_render_info->WheelYRenderOffset[0][0]; // [4][2] + [4] + [2] + [4]??
 
-		bool HasWideBody = WideBodyPart && (ride->mPartsEnabled[CARSLOTID_WIDE_BODY] == 1);
-
-		if (HasWideBody) // check has WIDE_BODY and its visibility
+		if (BodyKitPart)
 		{
-			FrontTireWidth = CarPart_GetAppliedAttributeFParam((CarPart*)WideBodyPart, EDX_Unused, CT_bStringHash("FRONT_TIRE_WIDTH"), -1.0f);
-			RearTireWidth = CarPart_GetAppliedAttributeFParam((CarPart*)WideBodyPart, EDX_Unused, CT_bStringHash("REAR_TIRE_WIDTH"), -1.0f);
+			FrontTireWidth = CarPart_GetAppliedAttributeFParam(BodyKitPart, EDX_Unused, CT_bStringHash("FRONT_TIRE_WIDTH"), -1.0f);
+			RearTireWidth = CarPart_GetAppliedAttributeFParam(BodyKitPart, EDX_Unused, CT_bStringHash("REAR_TIRE_WIDTH"), -1.0f);
 		}
 
 		if (FrontWheelPart)
@@ -1979,8 +1985,9 @@ int CompositeWheel_AnySize(RideInfo* ride_info, DWORD dest_namehash, DWORD src_n
 // AnySizeSkinComposite
 // The skin compositors (CompositeSkin32 0x611F10, CompositeSkin 0x612280 for 8-bit skins) walk the skin's size over each layer's
 // vinyl (or door line, hood spoiler) and its mask, whatever their sizes are: a smaller one is read past its end (a crash), a bigger one comes out garbled.
-// On: a layer of another size gets its locked pixels swapped for copies scaled to the skin's size for the compositor, then given back.
-// Off: such a layer is refused (its hash is 0 for the compositor, which then skips it), so the car keeps its base paint there.
+// 1: a layer of another size gets its locked pixels swapped for copies scaled to the skin's size for the compositor, then given back.
+// -1: such a layer is refused (its hash is 0 for the compositor, which then skips it), so the car keeps its base paint there.
+// 0: the hooks aren't installed, so the game does as before.
 // SkinCompositeParams: dest TextureInfo, base colour, 7 swatch colours, 8 VinylLayerInfo (13 DWORDs each), layer count
 #define SKIN_COMPOSITE_PARAMS_LAYERS 9
 #define SKIN_COMPOSITE_PARAMS_NUM_LAYERS 113
@@ -2065,7 +2072,7 @@ int AnySizeSkinComposite_Composite(DWORD* params, int(*Composite)(DWORD*))
 		Backup[l].Hash = Layer[VINYL_LAYER_HASH];
 		if (!Layer[VINYL_LAYER_HASH] || !AnySizeSkinComposite_IsOtherSize(Layer, Dest)) continue;
 
-		if (!AnySizeSkinComposite)
+		if (AnySizeSkinComposite < 0)
 		{
 			Layer[VINYL_LAYER_HASH] = 0; // refused
 			continue;
@@ -4953,14 +4960,11 @@ eModel* CarRenderInfo_GetRearTireModel(CarRenderInfo* car_render_info, eModel* t
 	return tire;
 }
 
-// Body kit attributes read from the visible WIDE_BODY, added to the car (0 without one)
-float CarRenderInfo_GetWideBodyAttribute(CarRenderInfo* car_render_info, DWORD hash)
+// Body kit attributes read from the visible WIDE_BODY or BODY, added to the car (0 without one)
+float CarRenderInfo_GetBodyKitAttribute(CarRenderInfo* car_render_info, DWORD hash)
 {
-	RideInfo* ride = car_render_info ? car_render_info->pRideInfo : nullptr;
-	if (!ride) return 0.0f;
-	CarPart* WideBodyPart = ride->mPartsTable[CARSLOTID_WIDE_BODY];
-	if (!WideBodyPart || ride->mPartsEnabled[CARSLOTID_WIDE_BODY] != 1) return 0.0f;
-	return CarPart_GetAppliedAttributeFParam(WideBodyPart, nullptr, hash, 0.0f);
+	CarPart* BodyKitPart = car_render_info ? RideInfo_GetBodyKitPart(car_render_info->pRideInfo) : nullptr;
+	return BodyKitPart ? CarPart_GetAppliedAttributeFParam(BodyKitPart, nullptr, hash, 0.0f) : 0.0f;
 }
 
 // FRONT_TIRE_RADIUS / REAR_TIRE_RADIUS scale the drawn wheel from the car's own radius. The wheel also moves up by the difference, so the tire stays on the road.
@@ -4975,7 +4979,7 @@ CarRenderInfo_WheelRadius CarRenderInfo_GetWheelRadius(CarRenderInfo* car_render
 	CarRenderInfo_WheelRadius result;
 	if (!car_render_info || !car_render_info->pCarTypeInfo) return result;
 	float own = car_render_info->pCarTypeInfo->PhysicsInfo.BasePhysicsInfo.Wheels[wheel].Radius;
-	float radius = CarRenderInfo_GetWideBodyAttribute(car_render_info, wheel >= 2 ? CT_bStringHash("REAR_TIRE_RADIUS") : CT_bStringHash("FRONT_TIRE_RADIUS"));
+	float radius = CarRenderInfo_GetBodyKitAttribute(car_render_info, wheel >= 2 ? CT_bStringHash("REAR_TIRE_RADIUS") : CT_bStringHash("FRONT_TIRE_RADIUS"));
 	if (own <= 0.0f || radius <= 0.0f) return result;
 	result.scale = radius / own;
 	result.lift = radius - own;
@@ -4991,8 +4995,8 @@ bool CarRenderInfo_GetBodyKitStance(CarRenderInfo* car_render_info, bMatrix4* st
 	stance->v0.x = stance->v1.y = stance->v2.z = stance->v3.w = 1.0f;
 	if (!car_render_info) return false;
 
-	float height = CarRenderInfo_GetWideBodyAttribute(car_render_info, CT_bStringHash("RIDE_HEIGHT"));
-	float angle = CarRenderInfo_GetWideBodyAttribute(car_render_info, CT_bStringHash("EXTRA_PITCH")) * 3.14159265f / 180.0f;
+	float height = CarRenderInfo_GetBodyKitAttribute(car_render_info, CT_bStringHash("RIDE_HEIGHT"));
+	float angle = CarRenderInfo_GetBodyKitAttribute(car_render_info, CT_bStringHash("EXTRA_PITCH")) * 3.14159265f / 180.0f;
 	float front = CarRenderInfo_GetWheelRadius(car_render_info, 0).lift;
 	float rear = CarRenderInfo_GetWheelRadius(car_render_info, 2).lift;
 	if (front != 0.0f || rear != 0.0f) // only with a car type
@@ -5021,7 +5025,7 @@ void CarRenderInfo_ApplyBodyKitStance(CarRenderInfo* car_render_info, bMatrix4* 
 // REFLECTION_OFFSET moves the reflection along the mirrored car's up axis, so positive pushes it further under the road
 void CarRenderInfo_ApplyReflectionOffset(CarRenderInfo* car_render_info, bMatrix4* local_world)
 {
-	float offset = CarRenderInfo_GetWideBodyAttribute(car_render_info, CT_bStringHash("REFLECTION_OFFSET"));
+	float offset = CarRenderInfo_GetBodyKitAttribute(car_render_info, CT_bStringHash("REFLECTION_OFFSET"));
 	if (offset == 0.0f) return;
 	local_world->v3.x += local_world->v2.x * offset;
 	local_world->v3.y += local_world->v2.y * offset;
@@ -5129,7 +5133,7 @@ struct CarRenderInfo_Render_WheelDrawHook
 		Original(view, nullptr, model, local_world, light_context, flags, blending_matricies);
 
 		if (Part != WHEEL_DRAW_TIRE || Wheel < 2) return;
-		float offset = CarRenderInfo_GetWideBodyAttribute(VanillaRenderCarRenderInfo, CT_bStringHash("EXTRA_REAR_TIRE_OFFSET"));
+		float offset = CarRenderInfo_GetBodyKitAttribute(VanillaRenderCarRenderInfo, CT_bStringHash("EXTRA_REAR_TIRE_OFFSET"));
 		if (offset == 0.0f || !local_world || !VanillaRenderWheelMatrix) return;
 
 		bMatrix4* extra_world = eFrameMallocMatrix(1);
@@ -5611,7 +5615,7 @@ int __fastcall CarRenderInfo_Render(CarRenderInfo* car_render_info, void* EDX_Un
 			}
 			CarRenderInfo_PaintRims(front_models[0], rear_models[0], car_render_info->LightMaterial_WheelRim);
 			CarRenderInfo_PaintRims(front_models[1], rear_models[1], car_render_info->LightMaterial_Spinner);
-			float extra_rear_tire_offset = CarRenderInfo_GetWideBodyAttribute(car_render_info, CT_bStringHash("EXTRA_REAR_TIRE_OFFSET"));
+			float extra_rear_tire_offset = CarRenderInfo_GetBodyKitAttribute(car_render_info, CT_bStringHash("EXTRA_REAR_TIRE_OFFSET"));
 
 			for (int w = 0; w < 4; w++)
 			{
@@ -5979,7 +5983,7 @@ void __fastcall CarRenderInfo_RenderFast(CarRenderInfo* car_render_info, void* E
 	eModel* front_tire = car_render_info->mCarPartModels[CARSLOTID_FRONT_WHEEL][0][tire_lod];
 	eModel* rear_tire = car_render_info->mCarPartModels[CARSLOTID_REAR_WHEEL][0][tire_lod];
 	CarRenderInfo_PaintRims(front_tire, rear_tire, car_render_info->LightMaterial_WheelRim);
-	float extra_rear_tire_offset = CarRenderInfo_GetWideBodyAttribute(car_render_info, CT_bStringHash("EXTRA_REAR_TIRE_OFFSET"));
+	float extra_rear_tire_offset = CarRenderInfo_GetBodyKitAttribute(car_render_info, CT_bStringHash("EXTRA_REAR_TIRE_OFFSET"));
 	for (int w = 0; w < 4; w++)
 	{
 		if (!(car_render_info->TheCarPartCuller.CarPartInfoTable[CULLABLE_CAR_PART_TIRE_FL + w].IsVisible && (!car || car->WheelAttached[w]))) continue;

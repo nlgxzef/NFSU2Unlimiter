@@ -253,15 +253,15 @@ char* GetDefaultRimBrandName(int ID)
 	else return DefaultRimBrandNames[ID];
 }
 
-char* GetDefaultRimBrandTexture(int ID)
+DWORD GetDefaultRimBrandTexture(int ID)
 {
-	if (ID > DefaultRimBrandCount) return (char*)"";
+	if (ID > DefaultRimBrandCount) return -1;
 	else return DefaultRimBrandTextures[ID];
 }
 
-char* GetDefaultRimBrandString(int ID)
+DWORD GetDefaultRimBrandString(int ID)
 {
-	if (ID > DefaultRimBrandCount) return (char*)"";
+	if (ID > DefaultRimBrandCount) return -1;
 	else return DefaultRimBrandStrings[ID];
 }
 
@@ -292,15 +292,15 @@ int GetDefaultVinylGroupIndex(int ID)
 	else return DefaultVinylGroupIndexes[ID];
 }
 
-char* GetDefaultVinylGroupTexture(int ID)
+DWORD GetDefaultVinylGroupTexture(int ID)
 {
-	if (ID > DefaultVinylGroupCount) return (char*)"";
+	if (ID > DefaultVinylGroupCount) return -1;
 	else return DefaultVinylGroupTextures[ID];
 }
 
-char* GetDefaultVinylGroupString(int ID)
+DWORD GetDefaultVinylGroupString(int ID)
 {
-	if (ID > DefaultVinylGroupCount) return (char*)"";
+	if (ID > DefaultVinylGroupCount) return -1;
 	else return DefaultVinylGroupStrings[ID];
 }
 
@@ -308,20 +308,20 @@ int GetMatchingDefaultPaintBrand(DWORD BrandNameHash)
 {
 	for (int i = 0; i <= DefaultPaintBrandCount; i++)
 	{
-		if (bStringHash(DefaultPaintBrandNames[i]) == BrandNameHash) return i;
+		if (DefaultPaintBrandNames[i] == BrandNameHash) return i;
 	}
 	return 1; // 0 is custom
 }
 
-char* GetDefaultPaintBrandName(int ID)
+DWORD GetDefaultPaintBrandName(int ID)
 {
-	if (ID > DefaultPaintBrandCount) return (char*)"";
+	if (ID > DefaultPaintBrandCount) return -1;
 	else return DefaultPaintBrandNames[ID];
 }
 
-char* GetDefaultPaintBrandString(int ID)
+DWORD GetDefaultPaintBrandString(int ID)
 {
-	if (ID > DefaultPaintBrandCount) return (char*)"";
+	if (ID > DefaultPaintBrandCount) return -1;
 	else return DefaultPaintBrandStrings[ID];
 }
 
@@ -619,25 +619,6 @@ DWORD mINI_ReadHash(mINI::INIStructure& ini, std::string Section, std::string Ke
 		catch (const std::exception& ex)
 		{
 			result = DefaultValue;
-		}
-	}
-
-	return result;
-}
-
-DWORD mINI_ReadHashS(mINI::INIStructure& ini, std::string Section, std::string Key, const char* DefaultValue = "")
-{
-	DWORD result = bStringHash((char*)DefaultValue);
-
-	if (ini.has(Section) && ini[Section].has(Key))
-	{
-		try
-		{
-			result = bStringHash((char*)ini[Section][Key].c_str());
-		}
-		catch (const std::exception& ex)
-		{
-			result = bStringHash((char*)DefaultValue);
 		}
 	}
 

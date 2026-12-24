@@ -37,7 +37,7 @@
 // }
 //
 // The _Rear ones (SingularLightGlow = 3) also add player 1's brakelights and reverse lights, next to the two Light calls. They aren't
-// projections but a soft light around a point behind each light, which is enough at this range and needs no texture:
+// projections but a soft light around a point behind each light, which is enough at this range and requires no texture:
 //
 // float4 Rear[3] : register(c23); // from t1's x, y, w to metres behind, left of and above the rear lights' middle, over the size of their light
 // float4 RearColour[2] : register(c26); // w is how far left the light is, over the size

@@ -86,7 +86,7 @@ bool DoesPlayerOwnCarPart(int CarSlotID, DWORD* CarPart)
 // Not all of them, because the tier 0 shortcut is not only a hole. In a body slot a tier 0 part is
 // the stock one, and it has to stay reachable or there is no way back from a kit. Tiered parts are
 // already judged on ownership by CareerUnlocker::IsCarPartUnlocked, so the garage was always right
-// about body kits and nothing here needs to help.
+// about body kits and nothing here is required to help.
 //
 // The specialties list has its own builder and passes IsSpecialtyList instead, because there the
 // slot says nothing: split hoods come through HOOD and spinners through FRONT_WHEEL.

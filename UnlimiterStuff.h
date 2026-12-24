@@ -10,8 +10,9 @@ using namespace std;
 
 int CarCount, ReplacementCar, CarArraySize, CarPartCount, CarPartPartsTableSize, TrafficCarCount, TheCounter;
 BYTE CarCountByte; // CarCount clamped to a byte
-bool PresetCarsInCustomize, PresetCarsInQuickRace, PresetCarsInOnline, ShowPresetNames, UnlockSponsorCarsWithoutCheats, SeparateRims, AnySizeWheelComposite, AnySizeSkinComposite, KeepDamageAfterActionCameras, HideVinylsWithoutTexture;
-int SingularLightGlow; // 0 off, 1 a glow for each light, 2 also a projection for each headlight, 3 also player 1's rear lights in the road's shader
+bool PresetCarsInCustomize, PresetCarsInQuickRace, PresetCarsInOnline, ShowPresetNames, UnlockSponsorCarsWithoutCheats, SeparateRims, AnySizeWheelComposite, KeepDamageAfterActionCameras, HideVinylsWithoutTexture;
+int AnySizeSkinComposite;
+int SingularLightGlow;
 bool CopCarsCategory, TrafficCarsCategory, ShowCarNamesEverywhere, ShowDebugCarCustomize;
 bool CarRenderInfoRenderRewrite, RenderRewriteFullWheelCamber, RenderRewriteCamberPushDownFromCamber, RenderRewriteBrakeCamberOnCopy, RenderRewriteWheelPivotUsesFallbackWidth, RenderRewriteStockMirrorsPerDoor, RenderRewriteNoDamagedPartAlloc, RenderRewriteFastAllPieces, RenderRewriteNoEdgeOnTireLOD, UnpaintedRimsUseStockMaterials;
 
@@ -117,7 +118,7 @@ int Init()
 		mINI_ReadInteger(Settings, "Main", "EnableRandomNameHook", 1)) != 0;
 	SeparateRims = mINI_ReadInteger(Settings, "Main", "SeparateRims", 1) != 0;
 	AnySizeWheelComposite = mINI_ReadInteger(Settings, "Main", "AnySizeWheelComposite", 1) != 0;
-	AnySizeSkinComposite = mINI_ReadInteger(Settings, "Main", "AnySizeSkinComposite", 1) != 0;
+	AnySizeSkinComposite = mINI_ReadInteger(Settings, "Main", "AnySizeSkinComposite", 1);
 
 	// Fixes
 	DisappearingWheelsFix = mINI_ReadInteger(Settings, "Fixes", "DisappearingWheelsFix", 1) != 0;
@@ -585,9 +586,12 @@ int Init()
 	injector::MakeCALL(0x612671, CompositeSkin_BlendVinylColours, true); // CompositeSkin (8-bit)
 	injector::MakeCALL(0x6128AB, CompositeSkin_BlendVinylColours, true); // CompositeSkin (8-bit)
 
-	// AnySizeSkinComposite scales vinyls of other sizes than the skin; without it, they are refused
-	injector::MakeCALL(0x61DDE4, CompositeSkin8_AnySize, true); // CompositeSkin(RideInfo*)
-	injector::MakeCALL(0x61DDF0, CompositeSkin32_AnySize, true); // CompositeSkin(RideInfo*)
+	// AnySizeSkinComposite scales (1) or refuses (-1) vinyls of other sizes than the skin
+	if (AnySizeSkinComposite)
+	{
+		injector::MakeCALL(0x61DDE4, CompositeSkin8_AnySize, true); // CompositeSkin(RideInfo*)
+		injector::MakeCALL(0x61DDF0, CompositeSkin32_AnySize, true); // CompositeSkin(RideInfo*)
+	}
 
 	// Player::ClearZone repairs the player's car (CarDamage::SetDamageToZero) and turns its visible damage off
 	// when a jump or ICE camera zone (action camera) ends; skip both calls.

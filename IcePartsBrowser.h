@@ -199,7 +199,7 @@ void __fastcall IcePartsBrowser_BuildPartsList(IcePartsBrowser* browser, void* E
 			else
 				nodeFEObj->Handle = CT_bStringHash("GENERIC_ICON_PARTS");
 
-			nodeFEObj->Flags |= 0x400000u; // needs refresh
+			nodeFEObj->Flags |= 0x400000u; // requires refresh
 		}
 
 		++browser->NumParts;

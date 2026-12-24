@@ -14,7 +14,6 @@ void __declspec(naked) PushCantPaintTrunkDialogText()
     }
 }
 
-// Stock rims can be painted when the car has TireInnerMask. CompositeRim paints them, so it needs SeparateRims too.
 bool ChoosePaintScreen_CanPaintStockRims()
 {
     DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
