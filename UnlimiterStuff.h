@@ -8,15 +8,16 @@
 
 using namespace std;
 
-int CarCount, ReplacementCar, CarArraySize, CarPartCount, CarPartPartsTableSize, TrafficCarCount, TheCounter;
+int CarCount, ReplacementCar, CarArraySize, CarPartCount, CarPartPartsTableSize, TrafficCarCount, TheCounter, StreamingTrafficCarManagerFix;
 BYTE CarCountByte; // CarCount clamped to a byte
 bool PresetCarsInCustomize, PresetCarsInQuickRace, PresetCarsInOnline, ShowPresetNames, UnlockSponsorCarsWithoutCheats, SeparateRims, AnySizeWheelComposite, KeepDamageAfterActionCameras, HideVinylsWithoutTexture;
 int AnySizeSkinComposite;
 int SingularLightGlow;
+bool DisableTrafficCarReflections;
 bool CopCarsCategory, TrafficCarsCategory, ShowCarNamesEverywhere, ShowDebugCarCustomize;
 bool CarRenderInfoRenderRewrite, RenderRewriteFullWheelCamber, RenderRewriteCamberPushDownFromCamber, RenderRewriteBrakeCamberOnCopy, RenderRewriteWheelPivotUsesFallbackWidth, RenderRewriteStockMirrorsPerDoor, RenderRewriteNoDamagedPartAlloc, RenderRewriteFastAllPieces, RenderRewriteNoEdgeOnTireLOD, UnpaintedRimsUseStockMaterials;
 
-bool AllNewCarsInitiallyUnlocked, AllNewCarsCanBeDrivenByAI, DisappearingWheelsFix, ExpandMemoryPools, AddOnOpponentsPartsFix, WorldCrashFixes, EnableFNGFixes, CabinNeonFix, CFDoorsFix, RaceEngageDialogFix, RandomNameHook, ExtendFeCarLimits, DisableTextureReplacement, DisableMaterialBasedReplacement, DisableLightFlareColors, DisableExhaustFlameAndTireSmoke, ExportCameraInfoIni, StreamingTrafficCarManagerFix, NOSGaugeColorFromExhaustFlame, PlayerTrafficCarFix, DisableExtraPositionMarkers, LightMaterialCrashFix, ScalingLightFix, ForceLightsOnInFE, LightTextureSwapInFE;
+bool AllNewCarsInitiallyUnlocked, AllNewCarsCanBeDrivenByAI, DisappearingWheelsFix, ExpandMemoryPools, AddOnOpponentsPartsFix, WorldCrashFixes, EnableFNGFixes, CabinNeonFix, CFDoorsFix, RaceEngageDialogFix, RandomNameHook, ExtendFeCarLimits, DisableTextureReplacement, DisableMaterialBasedReplacement, DisableLightFlareColors, DisableExhaustFlameAndTireSmoke, ExportCameraInfoIni, NOSGaugeColorFromExhaustFlame, PlayerTrafficCarFix, DisableExtraPositionMarkers, LightMaterialCrashFix, ScalingLightFix, ForceLightsOnInFE, LightTextureSwapInFE;
 
 BYTE RandomlyChooseableCarConfigsNorthAmerica[256], RandomlyChooseableCarConfigsRestOfWorld[256], RandomlyChooseableSUVs[256], CarLotUnlockData[256] = { 0 };
 int UnlockedAtBootQuickRaceNorthAmerica[256], UnlockedAtBootQuickRaceRestOfWorld[256];
@@ -131,7 +132,7 @@ int Init()
 	CFDoorsFix = mINI_ReadInteger(Settings, "Fixes", "CarbonFiberDoorsFix", 1) != 0;
 	RaceEngageDialogFix = mINI_ReadInteger(Settings, "Fixes", "RaceEngageDialogFix", 1) != 0;
 	EnableFNGFixes = mINI_ReadInteger(Settings, "Fixes", "FNGFix", 0) != 0;
-	StreamingTrafficCarManagerFix = mINI_ReadInteger(Settings, "Fixes", "StreamingTrafficCarManagerFix", 0) != 0;
+	StreamingTrafficCarManagerFix = mINI_ReadInteger(Settings, "Fixes", "StreamingTrafficCarManagerFix", 0);
 	HiddenSpecialtiesInGarage = ParseHiddenSpecialties(mINI_ReadString(Settings, "Fixes", "HideSpecialtiesInGarage", "0"));
 	EngineSFXGuard = mINI_ReadInteger(Settings, "Fixes", "EngineSFXGuard", 1) != 0;
 	AIEngineBankFix = mINI_ReadInteger(Settings, "Fixes", "AIEngineBankFix", 1) != 0;
@@ -182,6 +183,7 @@ int Init()
 	RenderRewriteNoDamagedPartAlloc = mINI_ReadInteger(Settings, "CarRenderInfoRenderRewrite", "NoDamagedPartAlloc", 1) != 0;
 	RenderRewriteNoEdgeOnTireLOD = mINI_ReadInteger(Settings, "CarRenderInfoRenderRewrite", "NoEdgeOnTireLOD", 1) != 0;
 	RenderRewriteFastAllPieces = mINI_ReadInteger(Settings, "CarRenderInfoRenderRewrite", "RenderAllModelsOnFast", 1) != 0;
+	DisableTrafficCarReflections = mINI_ReadInteger(Settings, "CarRenderInfoRenderRewrite", "DisableTrafficCarReflections", 0) != 0;
 	UnpaintedRimsUseStockMaterials = mINI_ReadInteger(Settings, "CarRenderInfoRenderRewrite", "UnpaintedRimsUseStockMaterials", 1) != 0;
 
 	// Preset Cars
@@ -580,6 +582,11 @@ int Init()
 	injector::MakeJMP(0x62E008, CarRenderInfo_Render_UnpaintCalipersCodeCave, true); // CarRenderInfo::Render, same for calipers
 	injector::MakeJMP(0x624C0A, CarRenderInfo_Render_UnpaintExhaustTipCodeCave, true); // CarRenderInfo::Render, same for exhaust tips
 
+	// Paint stock parts with UNPAINTABLE = 0
+	injector::MakeJMP(0x626FB5, CarRenderInfo_Render_PaintStockMirrorCodeCave, true); // CarRenderInfo::Render
+	injector::MakeJMP(0x6308DB, CarRenderInfo_Render_PaintTrunkBoxCodeCave, true); // CarRenderInfo::Render
+	injector::MakeJMP(0x61D97C, CompositeSkin_TrunkSwatchCodeCave, true); // CompositeSkin(RideInfo*)
+
 	// 4-colour vinyls: purple drives the 4th remap colour
 	injector::MakeCALL(0x61DBD7, CompositeSkin_GetVinylRemap, true); // CompositeSkin(RideInfo*), REMAP
 	injector::MakeCALL(0x612159, CompositeSkin_BlendVinylColours, true); // CompositeSkin32
@@ -676,9 +683,19 @@ int Init()
 	if (StreamingTrafficCarManagerFix)
 	{
 		// Fix random traffic car skins
-		injector::MakeCALL(0x42F9B3, StreamingTrafficCarManager_Update, true); // TrafficTeleporter::DoTimeStep
-		injector::MakeCALL(0x417A92, StreamingTrafficCarManager_ResetStats, true); // TrafficTeleporter::ctor
-		injector::MakeCALL(0x41AB8F, StreamingTrafficCarManager_ResetStats, true); // StreamingTrafficCarManager::Init
+		injector::MakeCALL(0x4127EE, CarLoader_Load_TrafficCar, true); // StreamingTrafficCarManager::DoSnapshot
+		injector::MakeCALL(0x412B97, CarLoader_Load_TrafficCar, true); // StreamingTrafficCarManager::Update
+		injector::MakeCALL(0x412DFA, CarLoader_Load_TrafficCar, true); // StreamingTrafficCarManager::StartLoadingAllUnloadedCarTypes
+		injector::MakeCALL(0x633C1C, CompositeSkin_SkipTrafficSkins, true); // CarLoader::CompositeSkin
+		injector::MakeCALL(0x4200AB, Car_ChangeCarType_RandomTrafficSkin, true); // StreamingTrafficCarManager::FinishedLoadingAllRideInfos
+		injector::MakeCALL(0x5FB7DB, Car_SwitchSkin_TrafficSkin, true); // Car::DoSnapshot
+
+		// Cars of a type can have different skins, so find their StreamingTrafficCar by the type only (jz -> jmp)
+		injector::WriteMemory<BYTE>(0x4200CB, 0xEB, true); // StreamingTrafficCarManager::FinishedLoadingAllRideInfos
+		injector::WriteMemory<BYTE>(0x412932, 0xEB, true); // StreamingTrafficCarManager::GetStreamingTrafficCar
+
+		// Give traffic cars another random skin every time they get teleported
+		if (StreamingTrafficCarManagerFix == 2) injector::MakeCALL(0x42CA87, Car_SetArtificialColour_RandomTrafficSkin, true); // TrafficTeleporter::TeleportCar
 
 		// Relocate StreamingTrafficCarManager to allow more traffic cars
 		injector::WriteMemory(0x417A8E, &TheStreamingTrafficCarManager, true); // TrafficTeleporter::ctor
@@ -891,6 +908,8 @@ int Init()
 
 		// Rotating brake discs: hides rotor or caliper strips while a brake pass is drawn (the same cave as the material-based replacement)
 		injector::MakeJMP(0x5C5A94, eViewPlatInterface_Render_MatBasedReplacementCodeCave, true); // eViewPlatInterface::Render
+
+		if (DisableTrafficCarReflections) injector::MakeCALL(0x5CF54E, eFlushTextureBucketList_TrafficCarReflectionCodeCave, true); // eFlushTextureBucketList
 	}
 	
 	// Expand Memory Pools (ty Berkay and Aero_)

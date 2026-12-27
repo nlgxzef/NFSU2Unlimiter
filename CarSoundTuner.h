@@ -207,7 +207,7 @@ int FindMatchingCarSoundFileName(mINI::INIStructure& Ini, std::string Section, s
 
 char* GetNameFromIndex(int index, std::vector<FileName>& FileList)
 {
-	if (index == -1 || index > MAX_FILES) return (char*)"";
+	if (index < 0 || index >= (int)FileList.size()) return (char*)"";
 	return FileList[index]._n;
 }
 
@@ -694,6 +694,9 @@ bool LoadCarSoundData()
 
 	if (std::filesystem::exists(EngineDataINIPath))
 	{
+		// The game picks the sweetner by the engine data index, so each engine's own one gets moved to its index
+		std::vector<SweetnerDataSet> Sweetners(g_SDS, g_SDS + MAX_FILES);
+
 		auto it = std::filesystem::directory_iterator(EngineDataINIPath);
 
 		for (const auto& entry : it)
@@ -709,7 +712,6 @@ bool LoadCarSoundData()
 
 				ReadCarSoundString(itINI, "EngineData", "MainRAMBankName", g_ED[i].MainRAMBankName);
 				ReadCarSoundString(itINI, "EngineData", "AuxRAMBankName", g_ED[i].AuxRAMBankName);
-				//g_ED[i].CarID = mINI_ReadInteger(itINI, "EngineData", "CarID", g_ED[i].CarID); // Match with SweetnerDataSet
 				ReadCarSoundString(itINI, "EngineData", "GinsuAccel", g_ED[i].GinsuAccel);
 				g_ED[i].UseDualGinsu = mINI_ReadInteger(itINI, "EngineData", "UseDualGinsu", g_ED[i].UseDualGinsu);
 				//g_ED[i].GinsuDecelID = mINI_ReadInteger(itINI, "EngineData", "GinsuDecelID", g_ED[i].GinsuDecelID); // Match with DualGinsu
@@ -727,11 +729,10 @@ bool LoadCarSoundData()
 				g_ED[i].GinsuMixNRPM = mINI_ReadFloat(itINI, "EngineData", "GinsuMixNRPM", g_ED[i].GinsuMixNRPM);
 				g_ED[i].GinsuLowPassCutoff = mINI_ReadInteger(itINI, "EngineData", "GinsuLowPassCutoff", g_ED[i].GinsuLowPassCutoff);
 
-				int tmp = g_ED[i].CarID;
-				g_ED[i].CarID = FindMatchingCarSoundFileName(itINI, "EngineData", "SweetnerDataSetFileName", SweetnerDataFileNames);
-				if (g_ED[i].CarID == -1) g_ED[i].CarID = tmp;
+				int Sweetner = FindMatchingCarSoundFileName(itINI, "EngineData", "SweetnerDataSetFileName", SweetnerDataFileNames);
+				if (Sweetner != -1) g_SDS[i] = Sweetners[Sweetner];
 
-				tmp = g_ED[i].GinsuDecelID;
+				int tmp = g_ED[i].GinsuDecelID;
 				g_ED[i].GinsuDecelID = FindMatchingCarSoundFileName(itINI, "EngineData", "DualGinsuFileName", DualGinsuFileNames);
 				if (g_ED[i].GinsuDecelID == -1) g_ED[i].GinsuDecelID = tmp;
 
@@ -983,6 +984,9 @@ void SaveCarSoundData()
 	auto CarSoundDataPath = CurrentWorkingDirectory / "UnlimiterData" / "CarSoundData";
 	std::filesystem::create_directories(CarSoundDataPath, ErrorCode); // Create dir if it doesn't exist
 
+	// Every engine needs a sweetner file to refer to
+	if (SweetnerDataCount < EngineDataCount) SweetnerDataCount = EngineDataCount;
+
 	// Sweetner
 	auto SweetnerINIPath = CarSoundDataPath / "SweetnerDataSet";
 	std::filesystem::create_directories(SweetnerINIPath, ErrorCode);
@@ -1092,7 +1096,7 @@ void SaveCarSoundData()
 
 		exINI["EngineData"]["MainRAMBankName"] = g_ED[i].MainRAMBankName;
 		exINI["EngineData"]["AuxRAMBankName"] = g_ED[i].AuxRAMBankName;
-		exINI["EngineData"]["SweetnerDataSetFileName"] = GetNameFromIndex(g_ED[i].CarID, SweetnerDataFileNames);
+		exINI["EngineData"]["SweetnerDataSetFileName"] = GetNameFromIndex(i, SweetnerDataFileNames);
 		exINI["EngineData"]["GinsuAccel"] = g_ED[i].GinsuAccel;
 		exINI["EngineData"]["UseDualGinsu"] = std::to_string(g_ED[i].UseDualGinsu);
 		exINI["EngineData"]["DualGinsuFileName"] = GetNameFromIndex(g_ED[i].GinsuDecelID, DualGinsuFileNames);
@@ -1325,6 +1329,150 @@ void CheckAndConvertLegacyData()
 	}
 }
 
+// Engine and sweetner banks (.abk) only play for the car ID they were built with (the number in CAR_XX_ENG_MB_EE).
+// Instead of having that number in the configs, every bank is given an ID of ours while it loads, and the game asks for that ID.
+int SweetnerBankIDs[MAX_FILES]; // by engine data index
+
+#define EAXAemsManager_m_pCurLoadSDLP 0x82B920
+
+struct stSndDataLoadParams
+{
+	int _pad00;
+	int DataType;
+	char* FileName;
+	char* FilePath;
+	int _pad10;
+	int* Data;
+	int _pad18;
+	int Size;
+};
+
+bool IsSameSoundBank(const char* a, const char* b)
+{
+	return a && b && *a && *a != ' ' && !_stricmp(a, b);
+}
+
+void AssignCarSoundBankIDs()
+{
+	for (int i = 0; i < MAX_FILES; i++)
+	{
+		g_ED[i].CarID = i;
+		SweetnerBankIDs[i] = i;
+
+		// Engines using the same bank share its ID
+		for (int j = 0; j < i; j++)
+		{
+			if (g_ED[j].CarID != g_ED[i].CarID
+				&& (IsSameSoundBank(g_ED[j].MainRAMBankName, g_ED[i].MainRAMBankName) || IsSameSoundBank(g_ED[j].AuxRAMBankName, g_ED[i].AuxRAMBankName)))
+			{
+				int OldID = max(g_ED[i].CarID, g_ED[j].CarID);
+				int NewID = min(g_ED[i].CarID, g_ED[j].CarID);
+				for (int k = 0; k <= i; k++) if (g_ED[k].CarID == OldID) g_ED[k].CarID = NewID;
+			}
+
+			if (SweetnerBankIDs[i] == i && IsSameSoundBank(g_SDS[j].SweetBank, g_SDS[i].SweetBank)) SweetnerBankIDs[i] = SweetnerBankIDs[j];
+		}
+	}
+}
+
+int GetCarSoundBankID(const char* FileName)
+{
+	for (int i = 0; i < MAX_FILES; i++)
+	{
+		if (IsSameSoundBank(g_ED[i].MainRAMBankName, FileName) || IsSameSoundBank(g_ED[i].AuxRAMBankName, FileName)) return g_ED[i].CarID;
+		if (IsSameSoundBank(g_SDS[i].SweetBank, FileName)) return SweetnerBankIDs[i];
+	}
+
+	return -1;
+}
+
+// The ID is the only value allowed by the bank's car ID check: -100, ID, 0, followed by one of
+// -100, 0 or 1, 0, 1 (engine), 1, 100 (sweetner, shifting) and -100, -1 (sweetner, sputter)
+int SetCarSoundBankID(int* Bank, int Size, int ID)
+{
+	if (!Bank || Size < 0x5C || Bank[0] != 0x434B4241) return 0; // ABKC
+
+	int NumChanged = 0, OldID = 0;
+	int NumValues = min(Bank[6], Size) / 4; // up to the samples
+
+	for (int i = 0x5C / 4; i + 6 < NumValues; i++)
+	{
+		int* v = &Bank[i];
+		if (v[0] != -100 || v[2] != 0) continue;
+
+		if ((v[3] == -100 && (v[4] == 0 || v[4] == 1) && v[5] == 0 && v[6] == 1)
+			|| (v[3] == 1 && v[4] == 100)
+			|| (v[3] == -100 && v[4] == -1))
+		{
+			if (NumChanged && v[1] != OldID) continue; // a similar check of something else
+			OldID = v[1];
+			v[1] = ID;
+			NumChanged++;
+			i += 4; // the engine one also ends like the shifting one
+		}
+	}
+
+	return NumChanged;
+}
+
+int(__cdecl* EAXAemsManager_AddAemsBank_Game)() = (int(__cdecl*)())0x4692A0;
+
+// 0x469306: EAXAemsManager::DataLoadCallback, a bank's file has just been read
+int EAXAemsManager_AddAemsBank()
+{
+	stSndDataLoadParams* Params = *(stSndDataLoadParams**)EAXAemsManager_m_pCurLoadSDLP;
+	int ID = GetCarSoundBankID(Params->FileName);
+	if (ID != -1) SetCarSoundBankID(Params->Data, Params->Size, ID);
+
+	return EAXAemsManager_AddAemsBank_Game();
+}
+
+int __stdcall GetSweetnerBankID(EngineData* Engine)
+{
+	int Index = Engine - g_ED;
+	return Index >= 0 && Index < MAX_FILES ? SweetnerBankIDs[Index] : Engine->CarID;
+}
+
+void __declspec(naked) CARSFX_Shift_PlayDisengageSnd_SweetnerBankIDCodeCave()
+{
+	_asm
+	{
+		push ebp // EngineData
+		call GetSweetnerBankID
+		test eax, eax
+		push 0x4721A9
+		retn
+	}
+}
+
+void __declspec(naked) CARSFX_Shift_PlayEngageSnd_SweetnerBankIDCodeCave()
+{
+	_asm
+	{
+		push ebp // EngineData
+		call GetSweetnerBankID
+		test eax, eax
+		push 0x47238C
+		retn
+	}
+}
+
+void __declspec(naked) CARSFX_SparkChatter_InitSFX_SweetnerBankIDCodeCave()
+{
+	_asm
+	{
+		push ecx
+		push edx
+		push eax // EngineData
+		call GetSweetnerBankID
+		pop edx
+		pop ecx
+		cmp eax, ebx
+		push 0x4851CF
+		retn
+	}
+}
+
 void InitCarSoundTuner()
 {
 	RestoreVanillaGetCarTypeMapping();
@@ -1372,6 +1520,7 @@ void InitCarSoundTuner()
 	if (LoadedSuccessfully)
 	{
 		// Loaded successfully, set up all the hooks, replacements and counts
+		AssignCarSoundBankIDs();
 			
 		// Point the game at our arrays instead of its own
 		injector::WriteMemory(0x4594C7, g_CDM, true); // EAXCar::CarPreSetup
@@ -1405,6 +1554,12 @@ void InitCarSoundTuner()
 
 		// Cave CarTypeMapping
 		injector::MakeJMP(0x459240, GetCarTypeMappingCodeCave, true); // GetCarTypeMapping
+
+		// Give the banks our IDs
+		injector::MakeJMP(0x469306, EAXAemsManager_AddAemsBank, true); // EAXAemsManager::DataLoadCallback
+		injector::MakeJMP(0x4721A4, CARSFX_Shift_PlayDisengageSnd_SweetnerBankIDCodeCave, true); // CARSFX_Shift::PlayDisengageSnd
+		injector::MakeJMP(0x472387, CARSFX_Shift_PlayEngageSnd_SweetnerBankIDCodeCave, true); // CARSFX_Shift::PlayEngageSnd
+		injector::MakeJMP(0x4851CA, CARSFX_SparkChatter_InitSFX_SweetnerBankIDCodeCave, true); // CARSFX_SparkChatter::InitSFX
 
 		// Fix sweetner counts
 		injector::WriteMemory<BYTE>(0x45F72C, MAX_FILES - 1, true); // CARSFX_SparkChatter::SetupSFX

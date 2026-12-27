@@ -44,7 +44,7 @@
 // both at once will list the same cars twice.
 // ---------------------------------------------------------------------------------------------
 
-// Made-up bits that do not collide with INVENTORY_CAR_FLAGS (1 stock, 2 tuned, 4 career,
+// Made-up bits that do not collide with the FECarRecord filters (1 stock, 2 tuned, 4 career,
 // 8 sponsor, 0x10 online). One per preset group, so the presets can be split into as many
 // categories as there are bits: sponsor cars, boss cars, debug cars, whatever _PresetCars.ini
 // says. Group 0 keeps the old value so nothing that referenced it changes meaning.
@@ -59,7 +59,7 @@ char PresetGroupNames[PARTLINK_MAX_PRESET_GROUPS][64] =
 };
 
 // The last two groups are not presets. They list car types by the usage byte at CarTypeInfo+0x844
-// that IsCop and IsTraffic already read, so the entries carry a car type instead of a CarPreset.
+// that IsCop and IsTraffic already read, so the entries carry a car type instead of a PresetCar.
 #define PRESET_GROUP_COP     4
 #define PRESET_GROUP_TRAFFIC 5
 
@@ -82,15 +82,14 @@ char PresetGroupNames[PARTLINK_MAX_PRESET_GROUPS][64] =
 #define MSG_CARSELECT_PREV CT_bStringHash("PAD_LTRIGGER")
 #define MSG_CARSELECT_NEXT CT_bStringHash("PAD_RTRIGGER")
 
-#define _carSelectCategory 0x7F444C
-#define _PresetCars        0x8A31E4
-#define _sponsorCarVtable  0x79AD18
-#define _profileData       0x83A9D0
-#define _menuCarInstanceB  0x8389D0 // scratch MenuCarInstance, overwritten later in Customize anyway
+#define _CurrentViewFilter 0x7F444C
+#define _PresetCarList     0x8A31E4
+#define _SponsorCarInfo_vTable  0x79AD18
+#define _ride_info2        0x8389D0 // scratch RideInfo, overwritten later in Customize anyway
 
-#define carSelectCategory   *(DWORD*)_carSelectCategory
-#define profileMenuState    *(DWORD*)(_profileData + 0x156A8)
-#define profilePlayerIndex  *(DWORD*)(_profileData + 0x20358)
+#define CurrentViewFilter   *(DWORD*)_CurrentViewFilter
+#define profileMenuState    *(DWORD*)(_FEDatabase_0 + 0x156A8)
+#define profilePlayerIndex  *(DWORD*)(_FEDatabase_0 + 0x20358)
 
 // ProfileData.players[i].d4.currentCarSelectionCategory
 #define SizeOfPlayer            0xAB4C
@@ -98,37 +97,35 @@ char PresetGroupNames[PARTLINK_MAX_PRESET_GROUPS][64] =
 #define OffsetOfD4              0xD4
 #define OffsetOfSelectCategory  0x0C
 
-struct ObjectLink
-{
-	ObjectLink* next;
-	ObjectLink* prev;
-};
+#define OffsetOfEntrySlotHash   0x920 // SelectableCar
 
-struct PresetCar // size 0x338
+struct PresetCar : bTNode<PresetCar> // size 0x338
 {
-	ObjectLink link;      // 0x00, sentinel node is PresetCars
-	char modelName[32];   // 0x08, e.g. ESCALADE
+	char CarTypeName[32]; // 0x08, e.g. ESCALADE
 	char Name[32];        // 0x28, e.g. SNOOP_DOGG
 	DWORD PerformanceLevel;
 	DWORD PartNameHashes[170];
 	BYTE PerformanceParts[68];
 };
+static_assert(sizeof(PresetCar) == 0x338, "PresetCar size");
+static_assert(offsetof(PresetCar, CarTypeName) == 0x8, "PresetCar::CarTypeName");
+static_assert(offsetof(PresetCar, Name) == 0x28, "PresetCar::Name");
 
-struct InventoryCar // size 0x18
+struct FECarRecord // size 0x18
 {
-	DWORD* vtable;    // 0x00
-	int field_4;      // 0x04
-	DWORD slotHash;   // 0x08
-	float field_C;    // 0x0C
-	int field_10;     // 0x10
-	DWORD flags;      // 0x14, INVENTORY_CAR_FLAGS
+	DWORD* vTable;            // 0x00
+	int unk1;                 // 0x04
+	DWORD Handle;             // 0x08
+	float PerformanceMeasure; // 0x0C
+	int unk2;                 // 0x10
+	DWORD Filter;             // 0x14
 };
 
-struct SponsorCarInfo // size 0x1C
+struct SponsorCarInfo : FECarRecord // size 0x1C
 {
-	InventoryCar Parent;  // 0x00
-	DWORD PresetCarHash;  // 0x18
+	DWORD PresetCarHash;      // 0x18
 };
+static_assert(sizeof(SponsorCarInfo) == 0x1C, "SponsorCarInfo size");
 
 PresetCar* (__cdecl* FindFEPresetCar)(DWORD NameHash) = (PresetCar * (__cdecl*)(DWORD))0x61C460;
 
@@ -138,16 +135,14 @@ void(__thiscall* UIQRCarSelect_RebuildCarListFromFilter)(DWORD* UIQRCarSelect)
 = (void(__thiscall*)(DWORD*))0x4EEC90;
 void(__thiscall* UIQRCarSelect_RefreshHeader)(DWORD* UIQRCarSelect)
 = (void(__thiscall*)(DWORD*))0x4B2310;
-DWORD* (__thiscall* FEPlayerCarDB_AddNewTunedCar)(DWORD* FEPlayerCarDB, DWORD SlotNameHash)
-= (DWORD * (__thiscall*)(DWORD*, DWORD))0x52A710;
-void(__thiscall* SponsorCarInfo_BuildRide)(SponsorCarInfo* Car, int PlayerIndex, DWORD* MenuCarInstance, int Unk)
-= (void(__thiscall*)(SponsorCarInfo*, int, DWORD*, int))0x5039D0;
-void(__thiscall* PresetCarSlot_FillWithRide)(DWORD* PresetCarSlot, DWORD* MenuCarInstance)
-= (void(__thiscall*)(DWORD*, DWORD*))0x503950;
+void(__thiscall* SponsorCarInfo_BuildRide)(SponsorCarInfo* Car, int PlayerIndex, RideInfo* ride_info, int TuningSetting)
+= (void(__thiscall*)(SponsorCarInfo*, int, RideInfo*, int))0x5039D0;
+void(__thiscall* PresetCarSlot_FillWithRide)(DWORD* PresetCarSlot, RideInfo* ride_info)
+= (void(__thiscall*)(DWORD*, RideInfo*))0x503950;
 
 // No fixed cap. The entries live in a vector that is sized once from the game's own PresetCar
 // list, and the naked stubs index it through PresetCarsBase rather than a static array symbol.
-// Only cap: slotHash is the 1-based index, and the browser skips a slotHash of 0.
+// Only cap: Handle is the 1-based index, and the browser skips a Handle of 0.
 // Per-preset overrides from UnlimiterData\_PresetCars.ini, keyed by the preset's own name.
 struct PresetCarOverride
 {
@@ -169,7 +164,7 @@ bool PresetIsCodeEntered(const char* Code)
 {
 	// The setting is meant to make cheat-gated cars available without the cheats, and a preset
 	// gated by UnlockCondition = Code is exactly that. It was only wired to
-	// IsSponsorCarCheatTriggered, so with it on the presets stayed hidden anyway.
+	// EasterEggs::IsPresetUnlocked, so with it on the presets stayed hidden anyway.
 	if (UnlockSponsorCarsWithoutCheats) return true;
 
 	if (!Code || !Code[0]) return false;
@@ -234,9 +229,9 @@ PresetCarOverride* FindPresetCarOverride(DWORD NameHash)
 	return nullptr;
 }
 
-std::vector<SponsorCarInfo> PresetCarsAsInventoryCars;
+std::vector<SponsorCarInfo> PresetCarsAsSponsorCars;
 
-// Kept alongside rather than inside SponsorCar: two of the code caves index the array with
+// Kept alongside rather than inside SponsorCarInfo: two of the code caves index the array with
 // imul 0x1C, and the game reads the struct itself, so its layout has to stay exactly as it is.
 // -1 means the entry is a preset; anything else is the car type a cop or traffic entry stands for.
 std::vector<int> PresetCarTypes;
@@ -251,14 +246,14 @@ int PresetEntryCarType(DWORD SlotHash)
 SponsorCarInfo* PresetCarsBase = nullptr;
 int NumPresetCars = 0;
 
-// Builds fake SponsorCar entries over the PresetCar list. Runs once, on first use, because the
+// Builds fake SponsorCarInfo entries over the PresetCar list. Runs once, on first use, because the
 // preset list is not populated yet when the Unlimiter initialises.
 void BuildPresetCarList()
 {
 	if (NumPresetCars) return;
 
-	ObjectLink* Sentinel = (ObjectLink*)_PresetCars;
-	if (!Sentinel->next) return; // list not loaded yet
+	bTList<PresetCar>* PresetCarList = (bTList<PresetCar>*)_PresetCarList;
+	if (!PresetCarList->GetHead()) return; // list not loaded yet
 	if ((CopCarsCategory || TrafficCarsCategory) && !FEPlayerCarDB_Player1->StockCars[0].vTable) return;
 
 	struct Pending { DWORD Hash; int Group;  int CarType; };
@@ -274,9 +269,9 @@ void BuildPresetCarList()
 		if (!ov.Enabled) continue;
 		if (!PresetUnlockSatisfied(ov.UnlockCondition, ov.UnlockValue)) continue;
 
-		for (ObjectLink* i = Sentinel->next; i && i != Sentinel; i = i->next)
+		for (PresetCar* i = PresetCarList->GetHead(); i && i != PresetCarList->EndOfList(); i = i->GetNext())
 		{
-			if (FEHashUpper(((PresetCar*)i)->Name) != ov.NameHash) continue;
+			if (FEHashUpper(i->Name) != ov.NameHash) continue;
 
 			Pending e;
 			e.Hash = ov.NameHash;
@@ -289,9 +284,9 @@ void BuildPresetCarList()
 
 	if (!PresetCarsOnlyListed)
 	{
-		for (ObjectLink* i = Sentinel->next; i && i != Sentinel; i = i->next)
+		for (PresetCar* i = PresetCarList->GetHead(); i && i != PresetCarList->EndOfList(); i = i->GetNext())
 		{
-			DWORD Hash = FEHashUpper(((PresetCar*)i)->Name);
+			DWORD Hash = FEHashUpper(i->Name);
 			if (FindPresetCarOverride(Hash)) continue; // already placed above, or deliberately out
 
 			Pending e;
@@ -322,8 +317,8 @@ void BuildPresetCarList()
 
 	if (Entries.empty()) return;
 
-	PresetCarsAsInventoryCars.clear();
-	PresetCarsAsInventoryCars.reserve(Entries.size());
+	PresetCarsAsSponsorCars.clear();
+	PresetCarsAsSponsorCars.reserve(Entries.size());
 
 	PresetCarTypes.clear();
 	PresetCarTypes.reserve(Entries.size());
@@ -332,35 +327,35 @@ void BuildPresetCarList()
 	{
 		SponsorCarInfo s;
 
-		s.Parent.vtable = (DWORD*)_sponsorCarVtable;
-		// FEStockCar and SponsorCar are the same 0x1C bytes with the same fields; only the vtable
+		s.vTable = (DWORD*)_SponsorCarInfo_vTable;
+		// FEStockCar and SponsorCarInfo are the same 0x1C bytes with the same fields; only the vtable
 		// and the meaning of +0x18 differ, preset hash for one, car type for the other. A cop or
 		// traffic entry is a plain car type, so it gets the stock car vtable and its type, and
 		// the game resolves the model, the name and the paint through its own stock car path.
-		// With the sponsor vtable it was resolving a CarPreset that did not exist and faulting on
+		// With the sponsor vtable it was resolving a PresetCar that did not exist and faulting on
 		// the null that came back.
 		bool IsCarTypeEntry = Entries[n].CarType >= 0;
 
-		s.Parent.vtable = IsCarTypeEntry
+		s.vTable = IsCarTypeEntry
 			? (DWORD*)FEPlayerCarDB_Player1->StockCars[0].vTable
-			: (DWORD*)_sponsorCarVtable;
+			: (DWORD*)_SponsorCarInfo_vTable;
 
-		s.Parent.field_4 = 0;
-		// +1 because entries with a slotHash of 0 get skipped by the car browser
-		s.Parent.slotHash = (DWORD)n + 1;
-		s.Parent.field_C = .0f;
-		s.Parent.field_10 = IsCarTypeEntry ? 1 : 0; // unk2, the "slot is used" flag on a stock car
-		s.Parent.flags = PRESET_GROUP_BIT(Entries[n].Group);
+		s.unk1 = 0;
+		// +1 because entries with a Handle of 0 get skipped by the car browser
+		s.Handle = (DWORD)n + 1;
+		s.PerformanceMeasure = .0f;
+		s.unk2 = IsCarTypeEntry ? 1 : 0; // unk2, the "slot is used" flag on a stock car
+		s.Filter = PRESET_GROUP_BIT(Entries[n].Group);
 		// +0x18: car type for a stock car entry, preset hash for a preset one
 		s.PresetCarHash = IsCarTypeEntry ? (DWORD)Entries[n].CarType : Entries[n].Hash;
 
-		PresetCarsAsInventoryCars.push_back(s);
+		PresetCarsAsSponsorCars.push_back(s);
 		PresetCarTypes.push_back(Entries[n].CarType);
 	}
 
 	// The vector never grows again after this point, so the base pointer stays valid
-	PresetCarsBase = PresetCarsAsInventoryCars.data();
-	NumPresetCars = (int)PresetCarsAsInventoryCars.size();
+	PresetCarsBase = PresetCarsAsSponsorCars.data();
+	NumPresetCars = (int)PresetCarsAsSponsorCars.size();
 }
 
 int CountPresetCars()
@@ -371,9 +366,9 @@ int CountPresetCars()
 
 void SetCarSelectCategory(DWORD NewCategory)
 {
-	carSelectCategory = NewCategory;
+	CurrentViewFilter = NewCategory;
 
-	*(DWORD*)(_profileData + OffsetOfPlayers + profilePlayerIndex * SizeOfPlayer
+	*(DWORD*)(_FEDatabase_0 + OffsetOfPlayers + profilePlayerIndex * SizeOfPlayer
 		+ OffsetOfD4 + OffsetOfSelectCategory) = NewCategory;
 }
 
@@ -394,7 +389,7 @@ bool PresetsOfferedInCarSelect(DWORD MenuState)
 	return false;
 }
 
-// The game's own order, from UIQRCarSelect::ScrollLists (0x4EED10), with the preset groups after it.
+// The game's own order, from UIQRCarSelect::ScrollCarLists (0x4EED10), with the preset groups after it.
 // Quick race goes stock and tuned, stock, tuned, career, sponsor. Online and LAN go stock and tuned,
 // stock, tuned, online cars, career (0x4EEE35): the online cars are the ranked slots, each tied to a
 // race mode, and the game offers them whether or not any are set. Leaving them out of this list
@@ -419,7 +414,7 @@ int PresetBuildCategoryOrder(DWORD* UIQRCarSelect, bool InCarSelect, bool Online
 }
 
 // The category to move to, or 0 to leave the rotation to the game's own code. Only the choice is
-// made here: the change itself goes through the game's tail of ScrollLists (see the code cave).
+// made here: the change itself goes through the game's tail of ScrollCarLists (see the code cave).
 DWORD __fastcall UIQRCarSelect_NextCategory(DWORD* UIQRCarSelect, void* EDX_Unused, DWORD Message)
 {
 	DWORD MenuState = profileMenuState;
@@ -436,7 +431,7 @@ DWORD __fastcall UIQRCarSelect_NextCategory(DWORD* UIQRCarSelect, void* EDX_Unus
 
 	if (Count < 2) return 0;
 
-	DWORD Current = carSelectCategory;
+	DWORD Current = CurrentViewFilter;
 	int At = 0;
 
 	for (int i = 0; i < Count; i++)
@@ -458,10 +453,10 @@ void __stdcall UIQRCarSelect_AfterCategoryChange(DWORD* UIQRCarSelect)
 	UIQRCarSelect_PostRefreshHeader(UIQRCarSelect);
 }
 
-// 0x4EED10 UIQRCarSelect::ScrollLists
+// 0x4EED10 UIQRCarSelect::ScrollCarLists
 //
 // A category picked here is handed to the game's own tail at 0x4EEF77, the code every branch of
-// ScrollLists ends in. It stores the category for the player, rebuilds the list, refreshes the
+// ScrollCarLists ends in. It stores the category for the player, rebuilds the list, refreshes the
 // header, and then does what setting the category by hand had skipped: the online race mode
 // plate shown for the online cars and hidden for the rest, with the selected slot's mode on it
 // (SetOnlineSlotInfo), and the career markers online. Without it the plate kept whatever the last
@@ -482,7 +477,7 @@ void __declspec(naked) UIQRCarSelect_ScrollCarListsCodeCave()
 
 		// Not our category rotation: replay the original prologue and jump back in.
 		// The overwritten instruction was a 5 byte 'mov eax, ds:[0x7F444C]'.
-		mov eax, _carSelectCategory                // immediate
+		mov eax, _CurrentViewFilter                // immediate
 		mov eax, [eax]
 		push 0x4EED15
 		retn
@@ -506,23 +501,16 @@ void __declspec(naked) UIQRCarSelect_ScrollCarListsCodeCave()
 
 // 0x534850 FEPlayerCarDB::GetNumCarsForFilter
 
-// Cop and traffic cars are not sold, so no STOCK_<name> record exists to build a tuned car from.
-// CustomizeCar then runs with no car instance and reads through it at 0x552DD7. They belong in the
-// car select, where they render fine, and out of customize until such a record exists.
-#define PRESET_GROUPS_NOT_CUSTOMIZABLE \
-	(PRESET_GROUP_BIT(PRESET_GROUP_COP) | PRESET_GROUP_BIT(PRESET_GROUP_TRAFFIC))
-
 int PresetGroupCount(DWORD Flags)
 {
 	BuildPresetCarList();
 
-	if (profileMenuState & MENU_STATES_CUSTOMIZE) Flags &= ~PRESET_GROUPS_NOT_CUSTOMIZABLE;
 	if (!Flags) return 0;
 
 	int n = 0;
 
 	for (int i = 0; i < NumPresetCars; i++)
-		if (PresetCarsBase[i].Parent.flags & Flags) n++;
+		if (PresetCarsBase[i].Filter & Flags) n++;
 
 	return n;
 }
@@ -569,7 +557,7 @@ void __declspec(naked) FEPlayerCarDB_GetNumCarsForFilterCodeCave()
 }
 
 // 0x5162D0 FEPlayerCarDB::GetCarFiltered
-InventoryCar* __stdcall FindPresetCarAfterGivenCar(DWORD FlagsToCheck, InventoryCar* GivenCar)
+FECarRecord* __stdcall FindPresetCarAfterGivenCar(DWORD FlagsToCheck, FECarRecord* GivenCar)
 {
 	BuildPresetCarList();
 
@@ -584,13 +572,13 @@ InventoryCar* __stdcall FindPresetCarAfterGivenCar(DWORD FlagsToCheck, Inventory
 		Start = -1;
 
 		for (int i = 0; i < NumPresetCars; i++)
-			if ((InventoryCar*)&PresetCarsBase[i] == GivenCar) { Start = i + 1; break; }
+			if (&PresetCarsBase[i] == GivenCar) { Start = i + 1; break; }
 
 		if (Start < 0) return nullptr;
 	}
 
 	for (int i = Start; i < NumPresetCars; i++)
-		if (PresetCarsBase[i].Parent.flags & FlagsToCheck) return &PresetCarsBase[i].Parent;
+		if (PresetCarsBase[i].Filter & FlagsToCheck) return &PresetCarsBase[i];
 
 	return nullptr;
 }
@@ -645,7 +633,7 @@ void __declspec(naked) FEPlayerCarDB_GetCarRecordByHandleCodeCave()
 
 		mov eax, [esp + 4]
 		dec eax
-		imul eax, 0x1C                 // sizeof(SponsorCar)
+		imul eax, 0x1C                 // sizeof(SponsorCarInfo)
 		add eax, [PresetCarsBase]
 		retn 4
 
@@ -668,13 +656,13 @@ void __declspec(naked) FEPlayerCarDB_GetCarRecordByHandleCodeCave()
 
 // The car lookup family, 0x503510 / 0x503550 / 0x5035C0 / 0x503680
 //
-// CustomizeCar asks several of these in turn for a car matching the slot hash before it reaches
+// BeginCarCustomize asks several of these in turn for a car matching the slot hash before it reaches
 // the patch below. Our entries carry a 1 based index as their slot hash, which matches nothing,
 // and the vanilla lookups do not return null for it: they walk into the second player's
 // collection from a null base. That is the 0xA118 fault in GetTunedCarByHandle and the one in
-// GetCurrentCareerCar right after it, each showing the preset number in ebx.
+// GetCareerCarByHandle right after it, each showing the preset number in ebx.
 //
-// Null is the answer CustomizeCar already knows how to handle: the patch below sees esi == 0 and
+// Null is the answer BeginCarCustomize already knows how to handle: the patch below sees esi == 0 and
 // builds the tuned car from the preset. So every one of them answers null for our range and hands
 // everything else to the original, which stays in place because the call sites are redirected
 // rather than the function overwritten. That also composes with ExtendFeCarLimits, whose own
@@ -692,11 +680,11 @@ bool PresetOwnsSlotHash(DWORD SlotHash)
 
 typedef void* (__thiscall* CarLookupFn)(DWORD*, DWORD);
 
-CarLookupFn GameGetStockCarByHash = (CarLookupFn)0x503550;
+CarLookupFn GameGetStockCarByHandle = (CarLookupFn)0x503550;
 CarLookupFn GameGetTunedCarByHandle = (CarLookupFn)0x5035C0;
-CarLookupFn GameGetCurrentCareerCar = (CarLookupFn)0x503680;
+CarLookupFn GameGetCareerCarByHandle = (CarLookupFn)0x503680;
 
-// 0x503640, the online car lookup. Not in FeCarLimits' list, which is why it took a disassembly
+// 0x503640 FEPlayerCarDB::GetOnlineCarByHandle. Not in FeCarLimits' list, which is why it took a disassembly
 // to find: GetTunedCarByHandle ends at 0x50362F and this starts after the alignment, so the
 // 0x503650 in every crash log was never inside the function I thought it was.
 //
@@ -708,12 +696,12 @@ CarLookupFn GameGetCurrentCareerCar = (CarLookupFn)0x503680;
 // It answers null for a miss anyway, so returning null for our range is its own normal path.
 CarLookupFn GameGetOnlineCarByHandle = (CarLookupFn)0x503640;
 
-void* __fastcall PresetGetStockCarByHash(DWORD* Db, void* EDX_Unused, DWORD SlotHash)
+void* __fastcall PresetGetStockCarByHandle(DWORD* Db, void* EDX_Unused, DWORD SlotHash)
 {
 	bool Ours = PresetOwnsSlotHash(SlotHash);
 
 
-	return Ours ? nullptr : GameGetStockCarByHash(Db, SlotHash);
+	return Ours ? nullptr : GameGetStockCarByHandle(Db, SlotHash);
 }
 
 void* __fastcall PresetGetTunedCarByHandle(DWORD* Db, void* EDX_Unused, DWORD SlotHash)
@@ -732,98 +720,121 @@ void* __fastcall PresetGetOnlineCarByHandle(DWORD* Db, void* EDX_Unused, DWORD S
 	return Ours ? nullptr : GameGetOnlineCarByHandle(Db, SlotHash);
 }
 
-void* __fastcall PresetGetCurrentCareerCar(DWORD* Db, void* EDX_Unused, DWORD SlotHash)
+void* __fastcall PresetGetCareerCarByHandle(DWORD* Db, void* EDX_Unused, DWORD SlotHash)
 {
 	bool Ours = PresetOwnsSlotHash(SlotHash);
 
 
-	return Ours ? nullptr : GameGetCurrentCareerCar(Db, SlotHash);
+	return Ours ? nullptr : GameGetCareerCarByHandle(Db, SlotHash);
 }
 
-// Redirects every 5 byte relative call landing exactly on Target, leaving the target intact.
-template<class T>
-int PresetRedirectCallsTo(DWORD Target, T Replacement)
+FETunedCar* (__thiscall* FEPlayerCarDB_FindEmptyTunedCarSlot)(FEPlayerCarDB* PlayerCarDB) = (FETunedCar * (__thiscall*)(FEPlayerCarDB*))0x5036C0;
+
+// The preset behind an entry, or null if it can't be used
+PresetCar* PresetFindForEntry(DWORD SlotHash)
 {
-	const DWORD ScanStart = 0x401000;
-	const DWORD ScanEnd = 0x7C0000;
+	PresetCar* Preset = FindFEPresetCar(PresetCarsBase[SlotHash - 1].PresetCarHash);
 
-	int Patched = 0;
-
-	for (DWORD a = ScanStart; a < ScanEnd - 5; a++)
-	{
-		if (*(BYTE*)a != 0xE8) continue;
-		if ((DWORD)(a + 5 + *(int*)(a + 1)) != Target) continue;
-
-		injector::MakeCALL(a, Replacement, true);
-		Patched++;
-	}
-
-	return Patched;
-}
-
-// 0x552DBB inside CustomizeCar: no TunedCar instance was found for the slot hash, so build one
-// from the preset and copy its tuning in.
-// The player 1 car collection. Every lookup in the game that works passes this; the ecx captured
-// at the 0x552DBB patch site is something else, and a crash log caught it as 0x001AFF64, a stack
-// address, which then made CreateNewTunedCarFromDataAtSlot walk the collection from there.
-
-DWORD* __stdcall CreateTunedCarFromPresetCar(DWORD* FEPlayerCarDBFromEcx, DWORD SlotNameHash)
-{
-	DWORD* FEPlayerCarDB = (DWORD*)_FEPlayerCarDBPlayer1;
-
-	char Buf[64];
-
-	BuildPresetCarList();
-
-	if (SlotNameHash == 0 || SlotNameHash > (DWORD)NumPresetCars || !PresetCarsBase) return nullptr;
-
-	SponsorCarInfo* sp = &PresetCarsBase[SlotNameHash - 1];
-
-	// A cop or traffic entry stands for a car type, so its stock car is named straight from the
-	// car type and there is no preset tuning to apply afterwards.
-	if (PresetEntryCarType(SlotNameHash) >= 0)
-	{
-		// The category is kept out of customize for this reason, so reaching here means something
-		// else got in. Refusing early is the same answer, one step sooner.
-		if (profileMenuState & MENU_STATES_CUSTOMIZE) return nullptr;
-
-		char const* TypeName = GetCarTypeName(PresetEntryCarType(SlotNameHash));
-		if (!TypeName || !TypeName[0]) return nullptr;
-
-		sprintf(Buf, "STOCK_%s", TypeName);
-
-		// Only works for a car the game actually sells. Building from another stock car and
-		// writing Type afterwards does not retype anything: the model comes from data copied at
-		// creation, so every cop car came out as the donor. Cop and traffic cars need a real
-		// STOCK_<name> record before they can be customized.
-		return FEPlayerCarDB_AddNewTunedCar(FEPlayerCarDB, bStringHash(Buf));
-	}
-
-	PresetCar* Preset = FindFEPresetCar(sp->PresetCarHash);
-	if (!Preset) return nullptr;
-
-	// A preset whose model name is empty or not text means the PresetCar we resolved is not one,
-	// and hashing it would hand CreateNewTunedCarFromDataAtSlot a hash matching no stock car.
-	if (!Preset->modelName[0]) return nullptr;
+	// A preset whose model name is empty or not text means the PresetCar we resolved is not one
+	if (!Preset || !Preset->CarTypeName[0]) return nullptr;
 
 	for (int c = 0; c < 31; c++)
 	{
-		char ch = Preset->modelName[c];
+		char ch = Preset->CarTypeName[c];
 		if (ch == 0) break;
 		if (ch < 0x20 || ch > 0x7E) return nullptr;
 	}
 
-	sprintf(Buf, "STOCK_%s", Preset->modelName);
+	return Preset;
+}
 
-	DWORD* TunedCar = FEPlayerCarDB_AddNewTunedCar(FEPlayerCarDB, bStringHash(Buf));
+// Whether CreateTunedCarFromPresetCar can build a tuned car for this entry
+bool PresetCanBeCustomized(DWORD SlotHash)
+{
+	return PresetEntryCarType(SlotHash) >= 0 || PresetFindForEntry(SlotHash);
+}
+
+// The entry the last tuned car was made from
+DWORD PresetCustomizedSlotHash = 0;
+
+// 0x552DBB BeginCarCustomize: no car was found for the slot hash, so build a tuned car from our entry.
+// FECarConfig::FillFromStockCar only asks the entry for its car type, so cop and traffic cars don't
+// have to be among the stock cars.
+FETunedCar* __stdcall CreateTunedCarFromPresetCar(DWORD SlotHash)
+{
+	if (!PresetOwnsSlotHash(SlotHash) || !PresetCanBeCustomized(SlotHash)) return nullptr;
+
+	FETunedCar* TunedCar = FEPlayerCarDB_FindEmptyTunedCarSlot(FEPlayerCarDB_Player1);
 	if (!TunedCar) return nullptr;
 
-	DWORD* MenuCarInstance = (DWORD*)_menuCarInstanceB;
+	// Same names as TunedCarHash: player 2's slots come after player 1's
+	int Slot = TunedCar - FEPlayerCarDB_Player1->TunedCars;
+	if (Slot < 0 || Slot >= 20) Slot = 20 + (TunedCar - FEPlayerCarDB_Player2->TunedCars);
 
-	SponsorCarInfo_BuildRide(sp, profilePlayerIndex, MenuCarInstance, 0);
-	PresetCarSlot_FillWithRide(TunedCar + (0x18 / 4), MenuCarInstance);
+	SponsorCarInfo* Entry = &PresetCarsBase[SlotHash - 1];
+	TunedCar->InitializeFromStockCar(FEngHashString("TUNED_CAR_%d", Slot), (FEStockCar*)Entry);
+
+	// Cop and traffic cars start stock, presets get their parts and tuning
+	if (PresetEntryCarType(SlotHash) < 0)
+	{
+		RideInfo* ride_info = (RideInfo*)_ride_info2;
+
+		SponsorCarInfo_BuildRide(Entry, profilePlayerIndex, ride_info, 0);
+		PresetCarSlot_FillWithRide((DWORD*)&TunedCar->Type, ride_info); // PresetCarSlot starts at 0x18
+	}
+
+	PresetCustomizedSlotHash = SlotHash;
 
 	return TunedCar;
+}
+
+FEStockCar* (__thiscall* GameGetStockCarByCarType)(DWORD* FEPlayerCarDB, int CarType) = (FEStockCar * (__thiscall*)(DWORD*, int))0x5034C0;
+
+// 0x521151 CarCustomizeManager::MaybeCommitChangesToCarStable
+// Leaving customize compares a new tuned car with its stock car, removes it if nothing was changed and
+// selects the stock car again. Cop and traffic cars have no stock car, so it gets one made for the comparison.
+FEStockCar* __fastcall PresetGetStockCarByCarType(DWORD* FEPlayerCarDB, void* EDX_Unused, int CarType)
+{
+	FEStockCar* StockCar = GameGetStockCarByCarType(FEPlayerCarDB, CarType);
+	if (StockCar) return StockCar;
+
+	static FEStockCar TempStockCar;
+
+	TempStockCar.vTable = FEPlayerCarDB_Player1->StockCars[0].vTable;
+	TempStockCar.Hash = PresetCustomizedSlotHash;
+	TempStockCar.unk2 = 1;
+	TempStockCar.Filter = 1;
+	TempStockCar.Type = CarType;
+
+	return &TempStockCar;
+}
+
+// 0x4E2767 UIQRCarSelect::ScrollCars
+// The game shows every car that isn't a racer with random parts and paint. Only our own entries should
+// get those, or a tuned cop or traffic car wouldn't show its own.
+void __declspec(naked) UIQRCarSelect_ScrollCars_RandomPartsCodeCave()
+{
+	_asm
+	{
+		mov edx, [ecx]CarTypeInfo.UsageType
+		test edx, edx
+		jz OwnParts
+
+		push ecx
+		push dword ptr[eax + OffsetOfEntrySlotHash]
+		call PresetOwnsSlotHash        // __cdecl
+		add esp, 4
+		pop ecx
+		test al, al
+		jz OwnParts
+
+		push 0x4E2804
+		retn
+
+		OwnParts :
+		push 0x4E2775
+			retn
+	}
 }
 
 void __declspec(naked) BeginCarCustomize_SetCarInstanceIfMissingCodeCave()
@@ -835,7 +846,6 @@ void __declspec(naked) BeginCarCustomize_SetCarInstanceIfMissingCodeCave()
 
 		// No car instance: assume a preset car was picked
 		push ebx                       // slotNameHash
-		push ecx                       // this (FEPlayerCarDB)
 		call CreateTunedCarFromPresetCar
 		test eax, eax
 		jz AllGood                     // not one of ours, let the game fail the way it always did
@@ -848,6 +858,26 @@ void __declspec(naked) BeginCarCustomize_SetCarInstanceIfMissingCodeCave()
 			push 0x552DC0
 			retn
 	}
+}
+
+bool(__thiscall* GameIsCarSponsorCar)(DWORD* FEPlayerCarDB, DWORD SlotHash) = (bool(__thiscall*)(DWORD*, DWORD))0x503590;
+bool(__thiscall* GameIsCarStock)(DWORD* FEPlayerCarDB, DWORD SlotHash) = (bool(__thiscall*)(DWORD*, DWORD))0x516360;
+
+// 0x4FCAE3, 0x4FCBDD UIQRCarSelect::NotificationMessage
+// Customize does nothing on a sponsor car. The game only knows its own 12 sponsor slots, so our
+// entries always get through, except those that can't be made into a tuned car.
+bool __fastcall PresetIsCarSponsorCar(DWORD* FEPlayerCarDB, void* EDX_Unused, DWORD SlotHash)
+{
+	if (PresetOwnsSlotHash(SlotHash)) return !PresetCanBeCustomized(SlotHash);
+
+	return GameIsCarSponsorCar(FEPlayerCarDB, SlotHash);
+}
+
+// 0x4FCAFC UIQRCarSelect::NotificationMessage
+// Online, only stock cars are checked for a free tuned car slot. Our entries take one as well.
+bool __fastcall PresetIsCarStock(DWORD* FEPlayerCarDB, void* EDX_Unused, DWORD SlotHash)
+{
+	return PresetOwnsSlotHash(SlotHash) || GameIsCarStock(FEPlayerCarDB, SlotHash);
 }
 
 // 0x525FBB: going in-game, the player car collection is searched again by slot hash
@@ -870,7 +900,7 @@ void __declspec(naked) RaceStarter_SetupPlayerCarsAndStuff_FindPresetCarWhenTuni
 		je NotPreset
 
 		dec edi
-		imul edi, 0x1C                 // sizeof(SponsorCar)
+		imul edi, 0x1C                 // sizeof(SponsorCarInfo)
 		add edi, [PresetCarsBase]
 		push 0x525FE6
 		retn
@@ -889,7 +919,7 @@ void __declspec(naked) RaceStarter_SetupPlayerCarsAndStuff_FindPresetCarWhenTuni
 	}
 }
 
-// 0x4B2855 tail of UIQRCarSelect::UpdateUI. The game only knows its own categories and
+// 0x4B2855 tail of UIQRCarSelect::RefreshHeader. The game only knows its own categories and
 // falls back to the "Stock cars" label for anything else, so relabel and show the preset name.
 #define hashof_carselect_category_label CT_bStringHash("PC_FILTERTYPE")
 #define hashof_OL_CarMode_Group         CT_bStringHash("OL_CARMODE_GROUP")
@@ -897,7 +927,6 @@ void __declspec(naked) RaceStarter_SetupPlayerCarsAndStuff_FindPresetCarWhenTuni
 #define hashof_racemodevalue            CT_bStringHash("RACEMODE_DATA")
 
 #define OffsetOfCurrentSelectedCar 0x58 // UIQRCarSelect.currentSelectedCar
-#define OffsetOfEntrySlotHash      0x920
 #define OffsetOfUIElementPos       0x2C
 #define OffsetOfUIPosLeftOffset    0x1C
 
@@ -921,7 +950,7 @@ bool PresetCars_GameShowsRacePlate(const char* Pkg, bool OnlinePackage)
 {
 	if (!OnlinePackage) return false;
 
-	return carSelectCategory == 0x10 || _stricmp(Pkg, "UI_OLCarLot.fng") == 0;
+	return CurrentViewFilter == 0x10 || _stricmp(Pkg, "UI_OLCarLot.fng") == 0;
 }
 
 void PresetCars_RestoreRacePlate(const char* Pkg, bool OnlinePackage)
@@ -956,14 +985,14 @@ void __stdcall UIQRCarSelect_PostRefreshHeader(DWORD* UIQRCarSelect)
 	// borrowed for a preset's name, and otherwise left to the game.
 	bool OnlinePackage = _stricmp(Pkg, "UI_QRCarSelect.fng") != 0;
 
-	bool OurCategory = (carSelectCategory & PRESET_GROUP_MASK) != 0;
+	bool OurCategory = (CurrentViewFilter & PRESET_GROUP_MASK) != 0;
 
 	if (OurCategory)
 	{
 		int CategoryGroup = 0;
 
 		for (int g = 0; g < PARTLINK_MAX_PRESET_GROUPS; g++)
-			if (carSelectCategory == PRESET_GROUP_BIT(g)) { CategoryGroup = g; break; }
+			if (CurrentViewFilter == PRESET_GROUP_BIT(g)) { CategoryGroup = g; break; }
 
 		FEPrintf(Pkg, hashof_carselect_category_label, "%s", PresetGroupNames[CategoryGroup]);
 	}
@@ -1088,23 +1117,23 @@ void __declspec(naked) UIQRCarSelect_RefreshHeaderCodeCave()
 		push ecx
 		call UIQRCarSelect_PostRefreshHeader
 		popad
-		// We overwrote a jmp, so just do it
+		// We overwrote a jmp to UIQRCarSelect::UpdateSliders, so just do it
 		push 0x497CD0
 		retn
 	}
 }
 
 // 0x579D70 EasterEggs::IsPresetUnlocked
-int __stdcall IsPresetUnlocked_AlwaysTrue(DWORD* SponsorCarHash)
+int __stdcall IsPresetUnlocked_AlwaysTrue(DWORD PresetCarHash)
 {
 	return 1;
 }
 
-#define SelectedCarHandle(player) *(DWORD*)(_profileData + OffsetOfPlayers + (player) * SizeOfPlayer + OffsetOfD4 + 0x04)   // 0x83AAB8
-#define SelectedCarCategory(player) *(DWORD*)(_profileData + OffsetOfPlayers + (player) * SizeOfPlayer + OffsetOfD4 + OffsetOfSelectCategory) // 0x83AAC0
+#define SelectedCarHandle(player) *(DWORD*)(_FEDatabase_0 + OffsetOfPlayers + (player) * SizeOfPlayer + OffsetOfD4 + 0x04)   // 0x83AAB8
+#define SelectedCarCategory(player) *(DWORD*)(_FEDatabase_0 + OffsetOfPlayers + (player) * SizeOfPlayer + OffsetOfD4 + OffsetOfSelectCategory) // 0x83AAC0
 
 FEStockCar* (__thiscall* FEPlayerCarDB_GetCarRecordByHandle)(FEPlayerCarDB* PlayerCarDB, unsigned int Handle) = (FEStockCar * (__thiscall*)(FEPlayerCarDB*, unsigned int))0x503510;
-void(__thiscall* cFrontendDatabase_LoadUserProfile)(DWORD* FrontendDatabase) = (void(__thiscall*)(DWORD*))0x5347C0;
+void(__thiscall* cFrontendDatabase_RestoreFromBackupDB)(DWORD* FrontendDatabase) = (void(__thiscall*)(DWORD*))0x5347C0;
 
 // A loaded profile can name a car that doesn't exist in this session: a preset, cop or traffic entry
 // (their handles are list indexes), saved by an older build or with other options. Every screen that
@@ -1126,17 +1155,17 @@ void PresetValidateSelectedCars()
 }
 
 // 0x4FBA7C FEPkgMemcardScreen::NotificationMessage, 0x4FD628 MemoryCardMainMenu::NotificationMessage
-void __fastcall cFrontendDatabase_LoadUserProfile_Hook(DWORD* FrontendDatabase, void* EDX_Unused)
+void __fastcall cFrontendDatabase_RestoreFromBackupDB_Hook(DWORD* FrontendDatabase, void* EDX_Unused)
 {
-	cFrontendDatabase_LoadUserProfile(FrontendDatabase);
+	cFrontendDatabase_RestoreFromBackupDB(FrontendDatabase);
 	PresetValidateSelectedCars();
 }
 
 void InitPresetCars()
 {
 	// Profile loads: a selected car that no longer exists is reset to a real one
-	injector::MakeCALL(0x4FBA7C, cFrontendDatabase_LoadUserProfile_Hook, true); // FEPkgMemcardScreen::NotificationMessage
-	injector::MakeCALL(0x4FD628, cFrontendDatabase_LoadUserProfile_Hook, true); // MemoryCardMainMenu::NotificationMessage
+	injector::MakeCALL(0x4FBA7C, cFrontendDatabase_RestoreFromBackupDB_Hook, true); // FEPkgMemcardScreen::NotificationMessage
+	injector::MakeCALL(0x4FD628, cFrontendDatabase_RestoreFromBackupDB_Hook, true); // MemoryCardMainMenu::NotificationMessage
 
 	if (UnlockSponsorCarsWithoutCheats)
 	{
@@ -1145,24 +1174,66 @@ void InitPresetCars()
 
 	if (!PresetCarsInCustomize && !PresetCarsInQuickRace && !PresetCarsInOnline) return;
 
-	injector::MakeJMP(0x4EED10, UIQRCarSelect_ScrollCarListsCodeCave, true);              // UIQRCarSelect::ChangeCategory
-	injector::MakeJMP(0x4B2855, UIQRCarSelect_RefreshHeaderCodeCave, true);            // UIQRCarSelect::UpdateUI (tail)
+	injector::MakeJMP(0x4EED10, UIQRCarSelect_ScrollCarListsCodeCave, true);              // UIQRCarSelect::ScrollCarLists
+	injector::MakeJMP(0x4B2855, UIQRCarSelect_RefreshHeaderCodeCave, true);            // UIQRCarSelect::RefreshHeader (tail)
 	injector::MakeJMP(0x534850, FEPlayerCarDB_GetNumCarsForFilterCodeCave, true);      // FEPlayerCarDB::GetNumCarsForFilter
 	injector::MakeJMP(0x5162D0, FEPlayerCarDB_GetCarFilteredCodeCave, true);		   // FEPlayerCarDB::GetCarFiltered
 	injector::MakeJMP(0x503510, FEPlayerCarDB_GetCarRecordByHandleCodeCave, true);     // FEPlayerCarDB::GetCarRecordByHandle
 
-	if (PresetCarsInCustomize)
-	{
-		// Must come before the 0x552DBB patch below can ever run
-		PresetRedirectCallsTo(0x503550, PresetGetStockCarByHash);
-		PresetRedirectCallsTo(0x5035C0, PresetGetTunedCarByHandle);
-		PresetRedirectCallsTo(0x503680, PresetGetCurrentCareerCar);
-		PresetRedirectCallsTo(0x503640, PresetGetOnlineCarByHandle);
+	// Customize button in the car select
+	injector::MakeCALL(0x4FCAE3, PresetIsCarSponsorCar, true); // UIQRCarSelect::NotificationMessage (online)
+	injector::MakeCALL(0x4FCAFC, PresetIsCarStock, true);      // UIQRCarSelect::NotificationMessage (online)
+	injector::MakeCALL(0x4FCBDD, PresetIsCarSponsorCar, true); // UIQRCarSelect::NotificationMessage (quick race, LAN)
 
-		// Not a byte overlap with FeCarLimits, but 0x552D60 (BeginCarCustomize_IsCarStockCodeCave) redirects the start
-		// of the same function, so this patch may simply never be reached with that feature on.
-		injector::MakeJMP(0x552DBB, BeginCarCustomize_SetCarInstanceIfMissingCodeCave, true);       // CustomizeCar
-	}
+	// Must come before the 0x552DBB patch below can ever run
+	// 0x503550 FEPlayerCarDB::GetStockCarByHandle
+	injector::MakeCALL(0x52A7A5, PresetGetStockCarByHandle, true); // FEPlayerCarDB::AddNewTunedCar
+
+	// 0x5035C0 FEPlayerCarDB::GetTunedCarByHandle
+	injector::MakeCALL(0x5163A5, PresetGetTunedCarByHandle, true); // FEPlayerCarDB::IsCarATunedCar
+	injector::MakeCALL(0x520489, PresetGetTunedCarByHandle, true); // EnterShopFromFreeRoam
+	injector::MakeCALL(0x52A6C8, PresetGetTunedCarByHandle, true); // FEPlayerCarDB::DeleteTunedCar
+	injector::MakeCALL(0x52A717, PresetGetTunedCarByHandle, true); // FEPlayerCarDB::AddNewTunedCar
+	injector::MakeCALL(0x52A72F, PresetGetTunedCarByHandle, true); // FEPlayerCarDB::AddNewTunedCar
+	injector::MakeCALL(0x530A72, PresetGetTunedCarByHandle, true); // BeginCarTuning
+	injector::MakeCALL(0x530A7C, PresetGetTunedCarByHandle, true); // BeginCarTuning
+	injector::MakeCALL(0x552D70, PresetGetTunedCarByHandle, true); // BeginCarCustomize
+	injector::MakeCALL(0x552D7A, PresetGetTunedCarByHandle, true); // BeginCarCustomize
+
+	// 0x503680 FEPlayerCarDB::GetCareerCarByHandle
+	injector::MakeCALL(0x4EDE79, PresetGetCareerCarByHandle, true); // UICareerCarLot::NotificationMessage
+	injector::MakeCALL(0x513C3C, PresetGetCareerCarByHandle, true); // PlayerCareerState::GetCurrentCareerCar
+	injector::MakeCALL(0x51552C, PresetGetCareerCarByHandle, true); // CareerUnlocker::IsCarPartUnlocked
+	injector::MakeCALL(0x5155BD, PresetGetCareerCarByHandle, true); // CareerUnlocker::IsPerfPartUnlocked
+	injector::MakeCALL(0x515650, PresetGetCareerCarByHandle, true); // CareerUnlocker::IsPerfPackageUnlocked
+	injector::MakeCALL(0x516345, PresetGetCareerCarByHandle, true); // FEPlayerCarDB::IsCarCareerCar
+	injector::MakeCALL(0x521B45, PresetGetCareerCarByHandle, true); // CarCustomizeManager::BuyPerfPart
+	injector::MakeCALL(0x521BEE, PresetGetCareerCarByHandle, true); // CarCustomizeManager::IsPartPurchased
+	injector::MakeCALL(0x527A26, PresetGetCareerCarByHandle, true); // EventPile::MaybeAddWorldChallenge
+	injector::MakeCALL(0x527B15, PresetGetCareerCarByHandle, true); // EventPile::GetMaxNumberOfEventsByType
+	injector::MakeCALL(0x527BD0, PresetGetCareerCarByHandle, true); // EventPile::GetRandomEvent
+	injector::MakeCALL(0x527EB5, PresetGetCareerCarByHandle, true); // PlayerCareerState::BuildListOfEvents
+	injector::MakeCALL(0x52843E, PresetGetCareerCarByHandle, true); // PlayerCareerState::GetCurrentPlayerStarRating
+	injector::MakeCALL(0x528A29, PresetGetCareerCarByHandle, true); // PlayerCareerState::BuyCarPart
+	injector::MakeCALL(0x52A6D6, PresetGetCareerCarByHandle, true); // FEPlayerCarDB::DeleteTunedCar
+	injector::MakeCALL(0x53036C, PresetGetCareerCarByHandle, true); // CarCustomizeManager::IsPerfPartPurchased
+	injector::MakeCALL(0x533D48, PresetGetCareerCarByHandle, true); // WorldChallengeState::GetUniquesPartsList
+	injector::MakeCALL(0x5348FA, PresetGetCareerCarByHandle, true); // FEPlayerCarDB::CareerCarChosen
+	injector::MakeCALL(0x53495A, PresetGetCareerCarByHandle, true); // UICareerCarLot::CommitTrade
+	injector::MakeCALL(0x539C43, PresetGetCareerCarByHandle, true); // PartsCategoryRimsIsLocked
+	injector::MakeCALL(0x54FED3, PresetGetCareerCarByHandle, true); // CarCustomizeManager::BuyPerfPackage
+	injector::MakeCALL(0x552D99, PresetGetCareerCarByHandle, true); // BeginCarCustomize
+	injector::MakeCALL(0x552DA3, PresetGetCareerCarByHandle, true); // BeginCarCustomize
+	injector::MakeCALL(0x559B0D, PresetGetCareerCarByHandle, true); // ChooseSpinnerBrand::StartDim
+
+	// 0x503640 FEPlayerCarDB::GetOnlineCarByHandle
+	injector::MakeCALL(0x530A61, PresetGetOnlineCarByHandle, true); // BeginCarTuning
+	injector::MakeCALL(0x552DAA, PresetGetOnlineCarByHandle, true); // BeginCarCustomize
+	injector::MakeCALL(0x552DB4, PresetGetOnlineCarByHandle, true); // BeginCarCustomize
+
+	injector::MakeJMP(0x552DBB, BeginCarCustomize_SetCarInstanceIfMissingCodeCave, true);       // BeginCarCustomize
+	injector::MakeCALL(0x521151, PresetGetStockCarByCarType, true);                             // CarCustomizeManager::MaybeCommitChangesToCarStable
+	injector::MakeJMP(0x4E2767, UIQRCarSelect_ScrollCars_RandomPartsCodeCave, true);            // UIQRCarSelect::ScrollCars
 
 	// Going in-game with a preset picked. Online reaches its car through BuildCurrentRideForPlayer
 	// instead, which finds a preset through the GetCarRecordByHandle patch above, but a race
@@ -1179,7 +1250,7 @@ void __fastcall RideInfo_FillWithPreset(DWORD* RideInfo, void* EDX_Unused, DWORD
 	PresetCar* preset = FindFEPresetCar(preset_hash);
 	if (preset)
 	{
-		DWORD CarTypeNameHash = FEHashUpper(preset->modelName);
+		DWORD CarTypeNameHash = FEHashUpper(preset->CarTypeName);
 		int type = ((::CarTypeInfo*)GetCarTypeInfoFromHash(CarTypeNameHash))->Index;
 
 		if (type != ((::RideInfo*)RideInfo)->Type)

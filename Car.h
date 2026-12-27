@@ -2,7 +2,8 @@
 
 struct Car
 {
-	BYTE _pad000[0x14];
+	BYTE _pad000[0x10];
+	struct RideInfo* pRideInfo;
 	DriverInfo* pDriverInfo;
 	BYTE _pad018[0x18];
 	CarDriver* pControls;
@@ -27,6 +28,7 @@ struct Car
 	BYTE _pad95C[0x84];
 };
 static_assert(sizeof(Car) == 0x9E0, "Car size");
+static_assert(offsetof(Car, pRideInfo) == 0x10, "Car::pRideInfo");
 static_assert(offsetof(Car, pDriverInfo) == 0x14, "Car::pDriverInfo");
 static_assert(offsetof(Car, pControls) == 0x30, "Car::pControls");
 static_assert(offsetof(Car, pCollisionVolume) == 0x3C, "Car::pCollisionVolume");

@@ -28,8 +28,9 @@
 // boolean and ignores ValueKey. HIDESLOT does not care, only its presence is checked.
 //
 // Attributes are read through CarPart_GetAppliedAttributeUParam (0x61B500) only, the accessor
-// CarPart_GetExcludeDecal uses. Nothing iterates repeated attributes via 0x60FEF0 with a non-null
-// previous node: that overload is used nowhere else in this tree and faulted when tried.
+// CarPart_GetExcludeDecal uses. Nothing iterates repeated attributes via
+// CarPart_GetNextAppliedAttribute (0x60FEF0) with a non-null previous node: that overload is used
+// nowhere else in this tree and faulted when tried.
 // ---------------------------------------------------------------------------------------------
 
 // Presence probe sentinel. What value a Boolean attribute carries is up to the authoring tool, so

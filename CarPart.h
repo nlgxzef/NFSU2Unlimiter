@@ -143,6 +143,12 @@ int __fastcall CarPart_GetExcludeDecal(CarPart* car_part, void* EDX_Unused)
     return slot;
 }
 
+// UNPAINTABLE = 0 makes a part paintable at any upgrade level. A part without the attribute follows the game's upgrade level rules.
+bool CarPart_IsPaintableAtAnyLevel(CarPart* car_part)
+{
+    return car_part && CarPart_GetAppliedAttributeUParam((DWORD*)car_part, CT_bStringHash("UNPAINTABLE"), 1) == 0;
+}
+
 // Per-part unlock conditions, like UnlockCondition in _PresetCars.ini, but read from the part's own attributes:
 //   UNLOCK_TYPE = 2: offered once the career event named by UNLOCK_EVENT (for example S5_CIRCUIT_36) is completed
 //   UNLOCK_TYPE = 3: offered from career stage UNLOCK_AT on (the stage the player is in, 1-5)

@@ -2114,6 +2114,32 @@ int AnySizeSkinComposite_Composite(DWORD* params, int(*Composite)(DWORD*))
 	return Result;
 }
 
+bool __cdecl CompositeSkin_IsTrunkPainted(CarPart* audio_part)
+{
+	return (audio_part->GroupNumber_UpgradeLevel >> 5) >= 3 || CarPart_IsPaintableAtAnyLevel(audio_part);
+}
+
+// 0x61D97C: CompositeSkin(RideInfo*), whether the trunk's swatch in the skin gets the trunk paint or the base one. ecx = trunk audio part
+void __declspec(naked) CompositeSkin_TrunkSwatchCodeCave()
+{
+	_asm
+	{
+		pushad
+		push ecx
+		call CompositeSkin_IsTrunkPainted
+		add esp, 4
+		test al, al
+		popad // leaves the flags alone
+		jz BasePaint
+		push 0x61D987
+		retn
+
+	BasePaint:
+		push 0x61D9A0
+		retn
+	}
+}
+
 int CompositeSkin32_AnySize(DWORD* params)
 {
 	return AnySizeSkinComposite_Composite(params, CompositeSkin32_Game);
@@ -2226,6 +2252,29 @@ int GetTempCarSkinTextures(DWORD* textures_to_load, int num_textures, int max_te
 	return num_textures;
 }
 
+// Changes the skin texture of a car that is already in the world. 0 = its own SKIN1
+void CarRenderInfo_UpdateSkin(CarRenderInfo* car_render_info, DWORD SkinHash)
+{
+	UsedCarTextureInfo* Used = &car_render_info->mUsedTextureInfos;
+	DWORD OldSkinHash = Used->ReplaceSkinHash;
+	if (!SkinHash) SkinHash = Used->MappedSkinHash;
+	if (SkinHash == OldSkinHash) return;
+
+	Used->ReplaceSkinHash = Used->ReplaceGlobalHash = Used->ReplaceSpoilerHash = Used->ReplaceRoofScoopHash = SkinHash;
+
+	for (int i = 0; i < 73; i++)
+	{
+		if (car_render_info->MasterReplacementTextureTable[i].hNewNameHash == OldSkinHash) ReplacementTextureTable_UpdateEntry(car_render_info->MasterReplacementTextureTable, i, SkinHash, 73);
+		if (car_render_info->CarbonReplacementTextureTable[i].hNewNameHash == OldSkinHash) ReplacementTextureTable_UpdateEntry(car_render_info->CarbonReplacementTextureTable, i, SkinHash, 73);
+		if (car_render_info->KitCarbonReplacementTextureTable[i].hNewNameHash == OldSkinHash) ReplacementTextureTable_UpdateEntry(car_render_info->KitCarbonReplacementTextureTable, i, SkinHash, 73);
+	}
+	for (int i = 0; i < 2; i++)
+	{
+		if (car_render_info->BrakeLeftReplacementTextureTable[i].hNewNameHash == OldSkinHash) ReplacementTextureTable_UpdateEntry(car_render_info->BrakeLeftReplacementTextureTable, i, SkinHash, 2);
+		if (car_render_info->BrakeRightReplacementTextureTable[i].hNewNameHash == OldSkinHash) ReplacementTextureTable_UpdateEntry(car_render_info->BrakeRightReplacementTextureTable, i, SkinHash, 2);
+	}
+}
+
 void GetUsedCarTextureInfo(UsedCarTextureInfo* info, RideInfo* ride_info, int front_end_only, int engine)
 {
 	// Return if invalid ride_info or car type index is out of bounds
@@ -2323,6 +2372,17 @@ void GetUsedCarTextureInfo(UsedCarTextureInfo* info, RideInfo* ride_info, int fr
 
 	sprintf(TextureNameBuf, "%s_SKIN4", CarTypeName); // SKIN4
 	NumUsedCarTextures += UsedCarTextureAddToTable(info->TexturesToLoadPerm, NumUsedCarTextures, MaxPermTex, bStringHash(TextureNameBuf)); // Add Skin4
+
+	// The rest of the skins a traffic car can get
+	CarTypeInfo* Info = &CarTypeInfoArray[ride_info->Type];
+	if (StreamingTrafficCarManagerFix && !IsInFE && Info->IsTraffic())
+	{
+		for (int i = 0; i < Info->NumAvailableSkinNumbers && i < (int)sizeof(Info->AvailableSkinNumbers); i++)
+		{
+			sprintf(TextureNameBuf, "%s_SKIN%d", CarTypeName, Info->AvailableSkinNumbers[i]);
+			NumUsedCarTextures += UsedCarTextureAddToTable(info->TexturesToLoadPerm, NumUsedCarTextures, MaxPermTex, bStringHash(TextureNameBuf));
+		}
+	}
 
 	// Light textures
 	sprintf(TextureNameBuf, "%s_KIT00_HEADLIGHT", CarTypeName); // Headlight texture prefix
@@ -4290,6 +4350,37 @@ void __declspec(naked) CarRenderInfo_UpdateCarParts_CFDoorsFixCodeCave()
 	}
 }
 
+DWORD* RideInfo_GetPaintLightMaterial(RideInfo* ride, int PaintSlotID)
+{
+	CarPart* paint = ride->mPartsTable[PaintSlotID];
+	unsigned int NameHash = paint ? CarPart_GetAppliedAttributeUParam((DWORD*)paint, CT_bStringHash("LIGHT_MATERIAL_NAME"), 0) : 0;
+	return NameHash ? elGetLightMaterial(NameHash) : nullptr;
+}
+
+// The constructor drops the paints of stock parts (and of trunks below level 3): bring them back for the parts with UNPAINTABLE = 0.
+void CarRenderInfo_InitPartPaints(CarRenderInfo* car_render_info, RideInfo* ride)
+{
+	if (!ride) return;
+
+	struct { int PartSlotID; int PaintSlotID; DWORD** LightMaterial; } paints[] =
+	{
+		{ CARSLOTID_SPOILER, CARSLOTID_PAINT_SPOILER, &car_render_info->LightMaterial_Spoiler },
+		{ CARSLOTID_ROOF, CARSLOTID_PAINT_ROOF, &car_render_info->LightMaterial_Roof },
+		{ CARSLOTID_WING_MIRROR, CARSLOTID_PAINT_MIRROR, &car_render_info->LightMaterial_Mirror },
+		{ CARSLOTID_EXHAUST, CARSLOTID_PAINT_EXHAUST, &car_render_info->LightMaterial_Exhaust },
+		{ CARSLOTID_FRONT_BRAKE, CARSLOTID_PAINT_BRAKE, &car_render_info->LightMaterial_Caliper },
+		{ CARSLOTID_REAR_BRAKE, CARSLOTID_PAINT_BRAKE, &car_render_info->LightMaterial_Caliper },
+		{ CARSLOTID_TRUNK_AUDIO, CARSLOTID_PAINT_AUDIO, &car_render_info->LightMaterial_Audio },
+	};
+
+	for (auto& paint : paints)
+	{
+		if (!CarPart_IsPaintableAtAnyLevel(ride->mPartsTable[paint.PartSlotID])) continue;
+		DWORD* light_material = RideInfo_GetPaintLightMaterial(ride, paint.PaintSlotID);
+		if (light_material) *paint.LightMaterial = light_material;
+	}
+}
+
 static injector::hook_back<CarRenderInfo*(__fastcall*)(CarRenderInfo*, void*, DWORD*, DWORD*)> hb_CarRenderInfo_ctor;
 CarRenderInfo* __fastcall CarRenderInfo_ctor_Hook(CarRenderInfo* car_render_info, void* EDX_Unused, RideInfo* ride, DWORD* Car)
 {
@@ -4305,6 +4396,7 @@ CarRenderInfo* __fastcall CarRenderInfo_ctor_Hook(CarRenderInfo* car_render_info
 
 	// Initialize CarRenderInfoExtra
 	extra->Init();
+	CarRenderInfo_InitPartPaints(car_render_info, ride);
 
 	return result;
 }
@@ -4348,6 +4440,49 @@ void __cdecl CarRenderInfo_PaintExhaustTip(eModel* model, DWORD* material)
 {
 	if (!model || (!material && !UnpaintedRimsUseStockMaterials)) return;
 	model->ReplaceLightMaterial(STRINGHASH_EXHAUST_TIP, (int)(material ? material : CarRenderInfo_GetStockLightMaterial(STRINGHASH_EXHAUST_TIP)));
+}
+
+bool __cdecl CarRenderInfo_IsTrunkBoxPainted(CarPart* audio_part)
+{
+	return audio_part && ((audio_part->GroupNumber_UpgradeLevel >> 5) == 3 || CarPart_IsPaintableAtAnyLevel(audio_part));
+}
+
+// 0x626FB5: the original CarRenderInfo::Render, the material of a stock mirror. eax = CarRenderInfo
+void __declspec(naked) CarRenderInfo_Render_PaintStockMirrorCodeCave()
+{
+	_asm
+	{
+		mov ecx, dword ptr ds : [eax + 0x3A8] // LightMaterial_Mirror
+		test ecx, ecx
+		jnz Painted
+		mov ecx, dword ptr ds : [eax + 0x384] // LightMaterial_CarSkin
+
+	Painted:
+		push 0x626FBB
+		retn
+	}
+}
+
+// 0x6308DB: the original CarRenderInfo::Render, whether the trunk box takes the trunk paint. eax = trunk audio part, esi = model
+void __declspec(naked) CarRenderInfo_Render_PaintTrunkBoxCodeCave()
+{
+	_asm
+	{
+		pushad
+		push eax
+		call CarRenderInfo_IsTrunkBoxPainted
+		add esp, 4
+		test al, al
+		popad // leaves the flags alone
+		mov ecx, esi
+		jz Unpainted
+		push 0x6308E8 // LightMaterial_Audio
+		retn
+
+	Unpainted:
+		push 0x6308F1 // LightMaterial_CarSkin
+		retn
+	}
 }
 
 void __cdecl CarRenderInfo_UnpaintCalipers(CarRenderInfo* car_render_info)
@@ -4480,6 +4615,36 @@ DWORD* CarRenderInfo_MakePartLightContext(DWORD* base, float light_scale, unsign
 	return light_context;
 }
 
+// DisableTrafficCarReflections
+// Marks the light contexts of traffic cars. The mark is in w of the environment matrix's last row, always 0 and not used by the PC version
+#define LIGHT_CONTEXT_REFLECTION 71
+#define LIGHT_CONTEXT_NO_REFLECTION 0x4C464552
+
+bool Car_IsTraffic(Car* car);
+
+void CarRenderInfo_SetTrafficCarReflection(Car* car, DWORD* light_context, DWORD* base_light_context)
+{
+	light_context[LIGHT_CONTEXT_REFLECTION] = base_light_context[LIGHT_CONTEXT_REFLECTION] = car && Car_IsTraffic(car) ? LIGHT_CONTEXT_NO_REFLECTION : 0;
+}
+
+// 0x5CF54E: eFlushTextureBucketList, sets the light material of a model. ebp is the model (+0x1C light context), 0x100 in the flags is the reflection
+void __declspec(naked) eFlushTextureBucketList_TrafficCarReflectionCodeCave()
+{
+	__asm
+	{
+		mov eax, [ebp + 0x1C]
+		test eax, eax
+		jz setmaterial
+		cmp dword ptr [eax + LIGHT_CONTEXT_REFLECTION * 4], LIGHT_CONTEXT_NO_REFLECTION
+		jne setmaterial
+		and dword ptr [esp + 8], ~0x100
+
+	setmaterial:
+		push 0x5BD4A0
+		retn
+	}
+}
+
 // ScalingLightFix
 // elCloneLightContext turns local_world into its inverse rotation by transposing it, which is only right without scale. Wheels are
 // scaled to their width (and brakes with ScaleBrakesWithRims), so they were lit as if bent. Dividing each axis row by its length
@@ -4507,6 +4672,7 @@ void CarRenderInfo_CloneWheelLightContext(DWORD* dest, bMatrix4* local_world, bM
 {
 	if (ScalingLightFix) elCloneLightContext_Unscaled(dest, local_world, world_view, camera, view, src);
 	else elCloneLightContext(dest, local_world, world_view, camera, view, src);
+	if (DisableTrafficCarReflections) dest[LIGHT_CONTEXT_REFLECTION] = src[LIGHT_CONTEXT_REFLECTION];
 }
 
 void CarRenderInfo_RenderPart(DWORD* view, eModel* model, bMatrix4* local_world, DWORD* light_context, unsigned int flags, bool is_tire = false)
@@ -5238,6 +5404,7 @@ int __fastcall CarRenderInfo_Render(CarRenderInfo* car_render_info, void* EDX_Un
 	elResetLightContext(base_light_context);
 	elSetupLights(base_light_context, shaper_lights, world_position, nullptr, hack_man_matrix, view);
 	elCloneLightContext(light_context, cpy_local_world, hack_man_matrix, &camera_world_position, view, base_light_context);
+	if (DisableTrafficCarReflections) CarRenderInfo_SetTrafficCarReflection(car, light_context, base_light_context);
 	car_render_info->AmbientColour = *(bVector3*)LightContext_Lights(light_context);
 	if (racing) eAddDynamicLightPack((DWORD*)car_render_info->CarLights);
 	if (PrintQueryLightMat) PrintLightQuery = 0;
@@ -5535,7 +5702,7 @@ int __fastcall CarRenderInfo_Render(CarRenderInfo* car_render_info, void* EDX_Un
 				if (RenderRewriteStockMirrorsPerDoor) where = door;
 				else where = left_door_matrix ? door : nullptr; // the game: follow the doors only while the left one animates
 				if (!where) where = biased_local_world;
-				stock->ReplaceLightMaterial(STRINGHASH_CARSKIN, material_carskin);
+				stock->ReplaceLightMaterial(STRINGHASH_CARSKIN, material_mirror);
 				CarRenderInfo_RenderPart(view, stock, where, light_context, body_flags);
 			}
 		}
@@ -5804,7 +5971,7 @@ int __fastcall CarRenderInfo_Render(CarRenderInfo* car_render_info, void* EDX_Un
 			eModel* box = &car_render_info->TrunkAudioModels[piece][0];
 			if (!box->Solid) continue;
 			box->ReplaceLightMaterial(STRINGHASH_CARSKIN, material_carskin);
-			box->ReplaceLightMaterial(STRINGHASH_AUDIO, audio_level == 3 ? (int)car_render_info->LightMaterial_Audio : material_carskin);
+			box->ReplaceLightMaterial(STRINGHASH_AUDIO, CarRenderInfo_IsTrunkBoxPainted(audio_part) ? (int)car_render_info->LightMaterial_Audio : material_carskin);
 			CarRenderInfo_RenderPart(view, box, biased_local_world, piece == 0 ? trunk_light_context : light_context, extra_render_flags | body_render_flags | in_game_flag);
 		}
 		const int num_comps = CARSLOTID_TRUNK_AUDIO_COMP_11 - CARSLOTID_TRUNK_AUDIO_COMP_0 + 1;
@@ -5865,6 +6032,7 @@ void __fastcall CarRenderInfo_RenderFast(CarRenderInfo* car_render_info, void* E
 	elResetLightContext(base_light_context);
 	elSetupLights(base_light_context, shaper_lights, world_position, nullptr, hack_man_matrix, view);
 	elCloneLightContext(light_context, cpy_local_world, hack_man_matrix, &camera_world_position, view, base_light_context);
+	if (DisableTrafficCarReflections) CarRenderInfo_SetTrafficCarReflection(car, light_context, base_light_context);
 	car_render_info->AmbientColour = *(bVector3*)LightContext_Lights(light_context);
 	if (racing) eAddDynamicLightPack((DWORD*)car_render_info->CarLights);
 	if (PrintQueryLightMat) PrintLightQuery = 0;

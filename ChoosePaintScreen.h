@@ -21,6 +21,19 @@ bool ChoosePaintScreen_CanPaintStockRims()
     return SeparateRims && CarConfigs[CarTypeID].Textures.TireInnerMask;
 }
 
+bool ChoosePaintScreen_CanPaintSpinners()
+{
+    int WheelSlots[] = { CARSLOTID_FRONT_WHEEL, CARSLOTID_REAR_WHEEL };
+    for (int WheelSlot : WheelSlots)
+    {
+        CarPart* Wheel = (CarPart*)RideInfo_GetPart((RideInfo*)gTheRideInfo, WheelSlot);
+        if (Wheel && (Wheel->GroupNumber_UpgradeLevel >> 5) > 0
+            && CarPart_HasAppliedAttribute((DWORD*)Wheel, CT_bStringHash("SPINNER_TEXTURE"))) return true;
+        if (!SeparateRims) break;
+    }
+    return false;
+}
+
 bool __fastcall ChoosePaintScreen_CanPaintThisPart(ChoosePaintScreen* screen, void* EDX_Unused)
 {
     bool result = 1; // al
@@ -52,8 +65,9 @@ bool __fastcall ChoosePaintScreen_CanPaintThisPart(ChoosePaintScreen* screen, vo
         goto CheckIfPaintable;
     case CARSLOTID_PAINT_AUDIO:
         return CarCustomizeManager_IsTrunkPaintable((CarCustomizeManager*)gCarCustomizeManager, EDX_Unused);
-    case CARSLOTID_PAINT_RIM:
     case CARSLOTID_PAINT_SPINNER:
+        return ChoosePaintScreen_CanPaintSpinners();
+    case CARSLOTID_PAINT_RIM:
         CarSlotIDToCheck = CARSLOTID_FRONT_WHEEL;
         goto CheckIfPaintable;
     case CARSLOTID_PAINT_ROOF:
@@ -66,6 +80,7 @@ bool __fastcall ChoosePaintScreen_CanPaintThisPart(ChoosePaintScreen* screen, vo
         if (!TheCarPart
             || (((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0xE0) == 0
                 && !(CarSlotID == CARSLOTID_PAINT_RIM && ChoosePaintScreen_CanPaintStockRims())
+                && !(CarSlotIDToCheck != CARSLOTID_FRONT_WHEEL && CarPart_IsPaintableAtAnyLevel((CarPart*)TheCarPart))
             || (CarSlotIDToCheck == CARSLOTID_SPOILER 
                 || CarSlotIDToCheck == CARSLOTID_ROOF 
                 || CarSlotIDToCheck == CARSLOTID_WING_MIRROR) // SPOILER, ROOF, WING_MIRROR
@@ -74,16 +89,6 @@ bool __fastcall ChoosePaintScreen_CanPaintThisPart(ChoosePaintScreen* screen, vo
         {
             return 0;
         }
-        if (CategoryNode)
-        {
-            if (CarSlotID == CARSLOTID_SPINNER)
-            {
-                 result = CarPart_HasAppliedAttribute(TheCarPart, CT_bStringHash("SPINNER_TEXTURE"))
-                     || (TheCarPart != RideInfo_GetPart((RideInfo*)gTheRideInfo, CARSLOTID_REAR_WHEEL));
-            }
-        }
-        else
-            result = 1;
         break;
     default:
         result = 0;

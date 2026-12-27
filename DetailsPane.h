@@ -179,8 +179,7 @@ void SetOtherIcons(DWORD* CarPart)
 	case CARSLOTID_ROOF:
 	case CARSLOTID_WING_MIRROR:
 		DetailsGroup.PaintableIcon = 1;
-		IsPaintable = (DetailsGroup.UpgradeLevel > 0)
-			&& (CarPart_GetAppliedAttributeUParam(CarPart, CT_bStringHash("UNPAINTABLE"), 0) == 0)
+		IsPaintable = (CarPart_GetAppliedAttributeUParam(CarPart, CT_bStringHash("UNPAINTABLE"), DetailsGroup.UpgradeLevel == 0) == 0)
 			&& (CarPart_GetAppliedAttributeUParam(CarPart, CT_bStringHash("CARBONFIBRE"), 0) == 0);
 		break;
 	case CARSLOTID_FRONT_WHEEL:
