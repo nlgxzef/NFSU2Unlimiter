@@ -34,7 +34,7 @@
 // game keeps running, rather than having to pick one.
 //
 // This does not explain who frees the object without deregistering it. Whatever it drops goes to
-// UnlimiterData\_EngineSFXGuard.txt, so no file means nothing needed catching.
+// UnlimiterData\_EngineSFXGuard.txt, so no file means nothing required catching.
 
 bool EngineSFXGuard = true;
 

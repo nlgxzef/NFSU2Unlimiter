@@ -103,3 +103,14 @@ void __fastcall HUD_Customizer_DisplayCurrentHUD(MenuScreen* screen, void *EDX_U
         FEngSetLanguageHash(PackageName, CT_bStringHash("3RDPERSONSPEEDUNITS"), Player_IsHudKPH() ? CT_bStringHash("HUD_KMH") : CT_bStringHash("HUD_MPH"));
     }
 }
+
+bool(__thiscall* HUD_Customizer_IsColorAvailable)(DWORD* HUD_Customizer, DWORD* TheCarPart) = (bool(__thiscall*)(DWORD*, DWORD*))0x530940;
+
+// 0x5493A7 HUD_Customizer::BuildColorLists: colours are checked by their upgrade level only
+bool __fastcall HUD_Customizer_IsColorAvailable_Hook(DWORD* HUD_Customizer, void* EDX_Unused, DWORD* TheCarPart)
+{
+	CarPartUnlockState State = CarPart_GetUnlockStateForFilter(CarCustomizeManager_GetPartUnlockFilter(), (CarPart*)TheCarPart);
+	if (State != CARPART_UNLOCK_BY_GAME) return State == CARPART_UNLOCKED;
+
+	return HUD_Customizer_IsColorAvailable(HUD_Customizer, TheCarPart);
+}

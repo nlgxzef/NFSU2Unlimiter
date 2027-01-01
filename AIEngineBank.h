@@ -94,7 +94,7 @@ bool AIEngineBankFix = true;
 
 #define CARSFX_CurLoadedAIBank 0x7ED928
 // One past the sixth slot. Inline asm only folds macros, so this cannot be written in terms of
-// CARSFX_LoadedBankCount; the assert keeps the two from drifting apart.
+// CARSFX_LoadedBankCount; the assert prevents the two from drifting apart.
 #define CARSFX_LoadedAIEngineBanksEnd (CARSFX_LoadedAIEngineBanks + 24)
 static_assert(CARSFX_LoadedAIEngineBanksEnd == CARSFX_LoadedAIEngineBanks + CARSFX_LoadedBankCount * 4, "bank array size");
 

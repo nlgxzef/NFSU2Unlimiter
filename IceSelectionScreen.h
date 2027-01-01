@@ -88,6 +88,8 @@ int GetIcePartsList(int CarSlotID, bTList<SelectablePart>* PartsList, unsigned i
 	int PartsCount = 0; // eax MAPDST
 	bool FirstCandidate = true;
 
+	PartLink_Resolve((DWORD*)gTheRideInfo); // the installed car, not the preview
+
 	int SomethingUnk = *(int*)0x8389B0;
 	DWORD FECarConfig = *(DWORD*)_FECarConfigRef;
 	int CarTypeID = (*(int(__thiscall**)(int))(*(DWORD*)FECarConfig + 4))(FECarConfig);
@@ -102,7 +104,8 @@ int GetIcePartsList(int CarSlotID, bTList<SelectablePart>* PartsList, unsigned i
 		while (TheCarPart)
 		{
 			if (((CarPart*)TheCarPart)->PartID == CarPartID && (((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1F) == 5
-				&& IsIcePartOffered(CarSlotID, TheCarPart, FirstCandidate))
+				&& IsIcePartOffered(CarSlotID, TheCarPart, FirstCandidate)
+				&& PartLink_IsPartListed(TheCarPart, CarTypeID, CarSlotID))
 			{
 				if (SelectablePart_AddTail(PartsList, (CarPart*)TheCarPart)) ++PartsCount;
 			}
@@ -129,7 +132,8 @@ int GetIcePartsList(int CarSlotID, bTList<SelectablePart>* PartsList, unsigned i
 
 		while (TheCarPart)
 		{
-			if (IsIcePartOffered(CarSlotID, TheCarPart, FirstCandidate))
+			if (IsIcePartOffered(CarSlotID, TheCarPart, FirstCandidate)
+				&& PartLink_IsPartListed(TheCarPart, CarTypeID, CarSlotID))
 			{
 				if (SelectablePart_AddTail(PartsList, (CarPart*)TheCarPart)) ++PartsCount;
 			}
@@ -146,7 +150,8 @@ int GetIcePartsList(int CarSlotID, bTList<SelectablePart>* PartsList, unsigned i
 			if (((CarPart*)TheCarPart)->PartID == CarPartID && (CarPart_GetAppliedAttributeUParam(TheCarPart, CT_bStringHash("LED"), 0) == 0))
 			{
 				if (IsIcePartOffered(CarSlotID, TheCarPart, FirstCandidate)
-					&& ((((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1F) != 22))
+					&& ((((CarPart*)TheCarPart)->GroupNumber_UpgradeLevel & 0x1F) != 22)
+					&& PartLink_IsPartListed(TheCarPart, CarTypeID, CarSlotID))
 				{
 					if (SelectablePart_AddTail(PartsList, (CarPart*)TheCarPart)) ++PartsCount;
 				}
@@ -161,6 +166,12 @@ int GetIcePartsList(int CarSlotID, bTList<SelectablePart>* PartsList, unsigned i
 
 void __fastcall IceSelectionScreen_RefreshHeader(IceSelectionScreen* screen, void* EDX_Unused)
 {
+	// Installing a part can change what the links leave for the other categories while the menu is open
+	IceSelectionThing* option = (IceSelectionThing*)screen->Options.pCurrentNode;
+	if (option && *(int*)0x838998 == 0 && option->SlotID != CARSLOTID_CABIN_NEON_FRAME // Neon has its own check
+		&& PartLink_EnabledForRide((DWORD*)gTheRideInfo))
+		option->Locked = IceCategoryIsLocked(option->SlotID);
+
 	IceSelectionScreen_RefreshHeader_Game(screen);
 }
 
@@ -171,6 +182,8 @@ void __fastcall IceSelectionScreen_Setup(IceSelectionScreen* screen, void* EDX_U
 	int CarTypeID = (*(int(__thiscall**)(int))(*(DWORD*)FECarConfig + 4))(FECarConfig);
 	char const* IceSelectionScreenPackage = screen->PackageName;
 	IceMainPackageName = IceSelectionScreenPackage;
+
+	PartLink_Resolve((DWORD*)gTheRideInfo); // the installed car, not the preview
 
 	FEngSetLanguageHash(IceSelectionScreenPackage, CT_bStringHash("HEADER_TEXT"), CT_bStringHash("CUSTOMIZE_TITLE_INTERIORS_SHOP"));
 

@@ -19,10 +19,10 @@ void __declspec(naked) UnlockSystem_IsCarPartUnlocked_Original()
 }
 
 // 0x52A010 UnlockSystem::IsCarPartUnlocked: every part list, shop and garage asks it, in career and in quick race.
-// The game's UnlockAllThings unlocks the parts with conditions too, as it does every part.
 bool __cdecl UnlockSystem_IsCarPartUnlocked_Hook(int UnlockFilter, int CarSlotID, CarPart* car_part, int Unk)
 {
-	if (!*(bool*)_UnlockAllThings && !CarPart_IsUnlockConditionMet(car_part)) return false;
+	CarPartUnlockState State = CarPart_GetUnlockStateForFilter(UnlockFilter, car_part);
+	if (State != CARPART_UNLOCK_BY_GAME) return State == CARPART_UNLOCKED;
 
 	return ((bool(__cdecl*)(int, int, CarPart*, int))UnlockSystem_IsCarPartUnlocked_Original)(UnlockFilter, CarSlotID, car_part, Unk);
 }

@@ -611,6 +611,15 @@ void ChoosePaintScreen_AddStockSwatch(ChoosePaintScreen* screen, int CarSlotID)
     screen->NumDatums = 1;
 }
 
+// 0x530869 ChoosePaintScreen::IsPaintMenuLocked: paints are checked by their group and upgrade level only
+bool __fastcall ChoosePaintScreen_IsPaintAvailable_Hook(ChoosePaintScreen* screen, void* EDX_Unused, DWORD* TheCarPart)
+{
+    CarPartUnlockState State = CarPart_GetUnlockStateForFilter(CarCustomizeManager_GetPartUnlockFilter(), (CarPart*)TheCarPart);
+    if (State != CARPART_UNLOCK_BY_GAME) return State == CARPART_UNLOCKED;
+
+    return ChoosePaintScreen_IsPaintAvailable(screen, TheCarPart);
+}
+
 void __fastcall ChoosePaintScreen_BuildPaintList(ChoosePaintScreen* screen, void* EDX_Unused)
 {
     DWORD* TheCarPart;
@@ -668,7 +677,7 @@ void __fastcall ChoosePaintScreen_BuildPaintList(ChoosePaintScreen* screen, void
         {
             TheCarPart = (DWORD*)selPart->ThePart;
 
-            if (TheCarPart && ChoosePaintScreen_IsPaintAvailable(screen, TheCarPart))
+            if (TheCarPart && ChoosePaintScreen_IsPaintAvailable_Hook(screen, EDX_Unused, TheCarPart))
             {
                 if (TheCarPart == InstalledPart) SelectedDatum = screen->NumDatums;
 

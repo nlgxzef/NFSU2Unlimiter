@@ -157,3 +157,41 @@ void __fastcall CarLoader_LoadedSkinCallback(CarLoader* loader, void* EDX_Unused
     loader->LoadingInProgress = 0;
     CarLoader_ServiceLoading((DWORD*)loader);
 }
+
+DWORD** const LoadedRideInfoSlotPool = (DWORD**)0x8A1D00;
+BOOL(*bIsSlotPoolFull)(DWORD* pool) = (BOOL(*)(DWORD*))0x43CD10;
+void(*bBreak)() = (void(*)())0x43BD50;
+
+// The car loader falls back to the main memory when the car memory pool is full. Only a full ride info pool has no fallback.
+bool __cdecl CarLoader_CanUseMainMemory()
+{
+    return !bIsSlotPoolFull(*LoadedRideInfoSlotPool);
+}
+
+void __cdecl CarLoader_BreakIfRideInfoPoolIsFull()
+{
+    if (!CarLoader_CanUseMainMemory()) bBreak();
+}
+
+// 0x63A1EF: don't unload the skin of a car that is still shown in the front end
+void __declspec(naked) CarLoader_RemoveSomethingFromCarMemoryPool_FrontEndCodeCave()
+{
+    __asm
+    {
+        cmp dword ptr [ebx + 0x8], 0 // LoadingMode
+        jnz force_unload
+
+        call CarLoader_CanUseMainMemory
+        test al, al
+        jz force_unload
+
+        push 0x63A1DC // return 0
+        retn
+
+    force_unload:
+        xor eax, eax
+        mov dword ptr [esp + 0x10], eax
+        push 0x63A1F5
+        retn
+    }
+}

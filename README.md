@@ -11,7 +11,7 @@ NFSU2 Unlimiter is a script mod which fixes some issues and makes some improveme
 
 ### Also check out
 - [NFS Mods with Unlimiter (v3+) & Extended Customization Support](https://docs.google.com/spreadsheets/d/1BYqui01raMMtRGrJ63-2B-Agh9ag6RdPB-bd07pDIKI/edit#gid=0)
-- NFSU2 Unlimiter Essentials: (Work in progress!)
+- NFSU2 Unlimiter Essentials: [GitHub (latest)](https://github.com/nlgxzef/NFSU2UnlimiterEssentials/releases)
 
 # Notes
 - NFSU2 Unlimiter modifies game code and assets. If you compile from the source code, you will not be able to get the customized assets.

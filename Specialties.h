@@ -3,7 +3,7 @@
 #include "stdafx.h"
 #include <string.h>
 
-// The Specialties menu is built in IceSelectionScreen.h and gated again in Helpers.h, and both need
+// The Specialties menu is built in IceSelectionScreen.h and gated again in Helpers.h, and both are required
 // to agree on which entries the career garage is allowed to show, so the shared part lives here.
 
 bool IsCustomizingFromGarage()
@@ -26,6 +26,16 @@ const char* SpecialtyNames[SPEC_NUM] =
 	"SplitHoods", "Doors", "LicensePlate"
 };
 
+// The slot each entry browses, or -1 for the ones with more than one.
+const int SpecialtySlots[SPEC_NUM] =
+{
+	CARSLOTID_CUSTOM_HUD, -1, CARSLOTID_WINDOW_TINT, CARSLOTID_HEADLIGHT_BULB, CARSLOTID_NOS_PURGE,
+	CARSLOTID_UL_EXHAUST_FLAME, CARSLOTID_UL_TIRE_SMOKE, CARSLOTID_HYDRAULICS, CARSLOTID_TRUNK_AUDIO, CARSLOTID_FRONT_WHEEL,
+	CARSLOTID_HOOD, CARSLOTID_DOOR_STYLE, CARSLOTID_LICENSE_PLATE
+};
+
+bool PartLink_IsSlotHidden(int CarSlotID); // defined in PartLink.h
+
 // Hiding the whole category was too blunt. Some of these do survive a purchase and belong in the
 // garage, others behave like a shop with no prices, and which is which differs per car. So the
 // setting names the ones to hide rather than switching the lot.
@@ -39,7 +49,7 @@ bool IsSpecialtyOffered(int Which, int Enabled)
 
 	if (IsCustomizingFromGarage() && (HiddenSpecialtiesInGarage & (1u << Which))) return false;
 
-	return true;
+	return !PartLink_IsSlotHidden(SpecialtySlots[Which]); // hidden by an installed part's link
 }
 
 // Accepts 0 for nothing hidden, 1 for all of them, which is what the old boolean meant, or a list of

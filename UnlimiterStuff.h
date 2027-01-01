@@ -10,14 +10,14 @@ using namespace std;
 
 int CarCount, ReplacementCar, CarArraySize, CarPartCount, CarPartPartsTableSize, TrafficCarCount, TheCounter, StreamingTrafficCarManagerFix;
 BYTE CarCountByte; // CarCount clamped to a byte
-bool PresetCarsInCustomize, PresetCarsInQuickRace, PresetCarsInOnline, ShowPresetNames, UnlockSponsorCarsWithoutCheats, SeparateRims, AnySizeWheelComposite, KeepDamageAfterActionCameras, HideVinylsWithoutTexture;
+bool PresetCarsInCustomize, PresetCarsInQuickRace, PresetCarsInOnline, ShowPresetNames, UnlockSponsorCarsWithoutCheats, SeparateRims, AnySizeWheelComposite, KeepDamageAfterActionCameras, CarMemoryPoolFix, ReplayFreezeFix, HideVinylsWithoutTexture;
 int AnySizeSkinComposite;
 int SingularLightGlow;
 bool DisableTrafficCarReflections;
 bool CopCarsCategory, TrafficCarsCategory, ShowCarNamesEverywhere, ShowDebugCarCustomize;
 bool CarRenderInfoRenderRewrite, RenderRewriteFullWheelCamber, RenderRewriteCamberPushDownFromCamber, RenderRewriteBrakeCamberOnCopy, RenderRewriteWheelPivotUsesFallbackWidth, RenderRewriteStockMirrorsPerDoor, RenderRewriteNoDamagedPartAlloc, RenderRewriteFastAllPieces, RenderRewriteNoEdgeOnTireLOD, UnpaintedRimsUseStockMaterials;
 
-bool AllNewCarsInitiallyUnlocked, AllNewCarsCanBeDrivenByAI, DisappearingWheelsFix, ExpandMemoryPools, AddOnOpponentsPartsFix, WorldCrashFixes, EnableFNGFixes, CabinNeonFix, CFDoorsFix, RaceEngageDialogFix, RandomNameHook, ExtendFeCarLimits, DisableTextureReplacement, DisableMaterialBasedReplacement, DisableLightFlareColors, DisableExhaustFlameAndTireSmoke, ExportCameraInfoIni, NOSGaugeColorFromExhaustFlame, PlayerTrafficCarFix, DisableExtraPositionMarkers, LightMaterialCrashFix, ScalingLightFix, ForceLightsOnInFE, LightTextureSwapInFE;
+bool AllNewCarsInitiallyUnlocked, AllNewCarsCanBeDrivenByAI, DisappearingWheelsFix, ExpandMemoryPools, AddOnOpponentsPartsFix, WorldCrashFixes, EnableFNGFixes, CabinNeonFix, CFDoorsFix, RaceEngageDialogFix, RandomNameHook, ExtendFeCarLimits, DisableTextureReplacement, DisableMaterialBasedReplacement, DisableLightFlareColors, DisableExhaustFlameAndTireSmoke, DisableCamHeightAdjust, ExportCameraInfoIni, NOSGaugeColorFromExhaustFlame, PlayerTrafficCarFix, DisableExtraPositionMarkers, LightMaterialCrashFix, ScalingLightFix, ForceLightsOnInFE, LightTextureSwapInFE;
 
 BYTE RandomlyChooseableCarConfigsNorthAmerica[256], RandomlyChooseableCarConfigsRestOfWorld[256], RandomlyChooseableSUVs[256], CarLotUnlockData[256] = { 0 };
 int UnlockedAtBootQuickRaceNorthAmerica[256], UnlockedAtBootQuickRaceRestOfWorld[256];
@@ -48,6 +48,7 @@ char AttachmentNameBuf[64];
 #include "eViewPlatInterface.h"
 #include "RidePhysicsInfo.h"
 #include "CarLoader.h"
+#include "TrackStreamer.h"
 #include "CarCustomizeManager.h"
 #include "CustomizationScreenManager.h"
 #include "SelectCarCameraMover.h"
@@ -138,6 +139,8 @@ int Init()
 	AIEngineBankFix = mINI_ReadInteger(Settings, "Fixes", "AIEngineBankFix", 1) != 0;
 	PlayerTrafficCarFix = mINI_ReadInteger(Settings, "Fixes", "PlayerTrafficCarFix", 1) != 0;
 	KeepDamageAfterActionCameras = mINI_ReadInteger(Settings, "Fixes", "KeepDamageAfterActionCameras", 1) != 0;
+	CarMemoryPoolFix = mINI_ReadInteger(Settings, "Fixes", "CarMemoryPoolFix", 1) != 0;
+	ReplayFreezeFix = mINI_ReadInteger(Settings, "Fixes", "ReplayFreezeFix", 1) != 0;
 
 	// Sound
 	CarSoundTunerEnabled = mINI_ReadInteger(Settings, "Sound", "CarSoundTuner", 1) != 0;
@@ -202,6 +205,7 @@ int Init()
 	DisableLightFlareColors = mINI_ReadInteger(Settings, "Debug", "DisableLightFlareColors", 0) != 0;
 	DisableExhaustFlameAndTireSmoke = mINI_ReadInteger(Settings, "Debug", "DisableExhaustFlameAndTireSmoke", 0) != 0;
 	DisableExtraPositionMarkers = mINI_ReadInteger(Settings, "Debug", "DisableExtraPositionMarkers", 0) != 0;
+	DisableCamHeightAdjust = mINI_ReadInteger(Settings, "Debug", "DisableCamHeightAdjust", 0) != 0;
 	UseUnlimiterEmitter = mINI_ReadInteger(Settings, "Debug", "DisableUnlimiterEmitter", 0) == 0;
 	ForceLightFlaresOn = mINI_ReadInteger(Settings, "Debug", "ForceLightFlaresOn", 0);
 	ExportCameraInfoIni = mINI_ReadInteger(Settings, "Debug", "ExportCameraInfo", 0) != 0;
@@ -394,9 +398,9 @@ int Init()
 	injector::WriteMemory(0x79D760, &PartSelectionScreen_NotificationMessage, true); // PartSelectionScreen::vtable - Rear Rims, CF Doors
 	injector::WriteMemory(0x79BA1C, &IcePartsBrowser_NotificationMessage, true); // IcePartsBrowser::vtable - Exhaust Flame, Tire Smoke
 
+	injector::WriteMemory(0x79D684, &IceSelectionScreen_RefreshHeader, true); // IceSelectionScreen::vtable - Part links
+
 	// Add details pane for ICE
-	//injector::MakeCALL(0x55C09E, IceSelectionScreen_RefreshHeader, true); // IceSelectionScreen::IceSelectionScreen
-	//injector::WriteMemory(0x79D684, &IceSelectionScreen_RefreshHeader, true); // IceSelectionScreen::vtable
 	injector::MakeCALL(0x560A32, IcePartsBrowser_Scroll_RefreshHeader, true); // IcePartsBrowser::Scroll (part changed)
 	//injector::MakeCALL(0x560A32, IcePartsBrowser_RefreshHeader, true); // IcePartsBrowser::Scroll
 	injector::MakeCALL(0x56C070, IcePartsBrowser_RefreshHeader, true); // IcePartsBrowser::IcePartsBrowser
@@ -480,6 +484,17 @@ int Init()
 	// Hook RideInfo_BuildRandomRide (custom random parts)
 	injector::MakeCALL(0x639A88, RideInfo_BuildRandomRide, true); // RideInfo::SyncVisualPartsWithPhysics
 	injector::MakeRangedNOP(0x6371B3, 0x6371C2, true); // RideInfo::SetRandomPart - enable hood decals and hood under
+
+	// Prevent parts with RANDOM = 0 from being picked at random
+	injector::MakeCALL(0x633493, RideInfo_GetRandomPart, true); // RideInfo::BuildRandomSkin
+	injector::MakeCALL(0x6371AE, RideInfo_GetRandomPart, true); // RideInfo::SetRandomPart
+	injector::MakeCALL(0x6375BB, RideInfo_GetRandomPart, true); // RideInfo::BuildRandomRide
+	injector::MakeCALL(0x6377D2, GetRandomWheel, true); // RideInfo::BuildRandomRide
+	injector::MakeCALL(0x633100, GetRandomVinyl, true); // RideInfo::BuildRandomSkin
+	injector::MakeCALL(0x63317D, GetRandomVinyl, true); // RideInfo::BuildRandomSkin
+	injector::MakeCALL(0x6331B1, GetRandomVinyl, true); // RideInfo::BuildRandomSkin
+	injector::MakeCALL(0x6331ED, GetRandomVinyl, true); // RideInfo::BuildRandomSkin
+	injector::MakeJMP(0x6371E0, RideInfo_SetRandomPaint, true); // RideInfo::SetRandomPaint (5 references)
 
 	// Hook RideInfo_FillWithPreset
 	injector::MakeCALL(0x4DF20F, RideInfo_FillWithPreset, true); // UIMain::UIMain
@@ -786,7 +801,7 @@ int Init()
 	injector::MakeRangedNOP(0x620ED2, 0x620ED9, true);
 	injector::MakeJMP(0x620ED2, CarRenderInfo_Render_ReflectionOffsetCodeCave, true); // CarRenderInfo::Render
 	CarRenderInfo_Render_InstallWheelDrawHooks(); // CarRenderInfo::Render, tires, spinners and brakes
-	injector::MakeCALL(0x453B44, CubicCameraMover_Update_RideHeightCodeCave, true); // CubicCameraMover::Update, the driving camera follows the body's height
+	if (!DisableCamHeightAdjust) injector::MakeJMP(0x453B2D, CubicCameraMover_Update_RideHeightCodeCave, true); // CubicCameraMover::Update, the driving camera follows the body's height
 
 	if (!DisableLightFlareColors)
 	{
@@ -912,6 +927,19 @@ int Init()
 		if (DisableTrafficCarReflections) injector::MakeCALL(0x5CF54E, eFlushTextureBucketList_TrafficCarReflectionCodeCave, true); // eFlushTextureBucketList
 	}
 	
+	// Fix the crash when the loaded cars don't fit in the car memory pool
+	if (CarMemoryPoolFix)
+	{
+		injector::MakeJMP(0x63A1EF, CarLoader_RemoveSomethingFromCarMemoryPool_FrontEndCodeCave, true); // CarLoader::RemoveSomethingFromCarMemoryPool
+		injector::MakeCALL(0x63A23B, CarLoader_BreakIfRideInfoPoolIsFull, true); // CarLoader::RemoveSomethingFromCarMemoryPool
+	}
+
+	// Fix the freeze in replays after going back to a snapshot
+	if (ReplayFreezeFix)
+	{
+		injector::MakeCALL(0x5E84D2, TrackStreamer_DoSnapshot_ReloadSections, true); // TrackStreamer::DoSnapshot
+	}
+
 	// Expand Memory Pools (ty Berkay and Aero_)
 	if (ExpandMemoryPools)
 	{
@@ -947,7 +975,7 @@ int Init()
 		injector::MakeJMP(0x63764E, RideInfo_BuildRandomRideCodeCave, true);
 	}
 
-	// Clone objects in FNG where needed
+	// Clone objects in FNG where required
 	if (EnableFNGFixes)
 	{
 		injector::MakeCALL(0x5557D4, CloneObjectstoShowMoreItemsInMenu, true); // FEPackageReader::Load
@@ -978,6 +1006,8 @@ int Init()
 
 	// Per-part unlock conditions (UNLOCK_TYPE, UNLOCK_EVENT, UNLOCK_AT attributes)
 	injector::MakeJMP(0x52A010, UnlockSystem_IsCarPartUnlocked_Hook, true); // UnlockSystem::IsCarPartUnlocked
+	injector::MakeCALL(0x530869, ChoosePaintScreen_IsPaintAvailable_Hook, true); // ChoosePaintScreen::IsPaintMenuLocked
+	injector::MakeCALL(0x5493A7, HUD_Customizer_IsColorAvailable_Hook, true); // HUD_Customizer::BuildColorLists
 
 	InitEngineSFXGuard();
 	InitAIEngineBank();

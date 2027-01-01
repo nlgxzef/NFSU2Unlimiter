@@ -171,6 +171,10 @@ bool IsRimAvailable(int CarTypeID, DWORD* CarPart, DWORD BrandNameHash)
     if (CarPart_GetAppliedAttributeUParam(CarPart, CT_bStringHash("REAR"), 0))
         return 0;
 
+    // The spinner screen builds its own list, so the part links are checked here for it
+    if (BrandNameHash == CT_bStringHash("SPINNER") && !PartLink_IsPartListed(CarPart, CarTypeID, CARSLOTID_FRONT_WHEEL))
+        return 0;
+
     CarTypeInfo = GetCarTypeInfo(CarTypeID);
 
     if ((((::CarPart*)CarPart)->GroupNumber_UpgradeLevel & 0xE0) != 0 || (BrandNameHash != CT_bStringHash("STOCK")))

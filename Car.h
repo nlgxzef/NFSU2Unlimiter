@@ -25,7 +25,9 @@ struct Car
 	bool BrakelightsOn;
 	BYTE _pad945[0x13];
 	CarDamage* pDamage;
-	BYTE _pad95C[0x84];
+	BYTE _pad95C[0x8];
+	bool Totaled; // only ends the race in drag, but other mods can let it get set in any mode
+	BYTE _pad965[0x7B];
 };
 static_assert(sizeof(Car) == 0x9E0, "Car size");
 static_assert(offsetof(Car, pRideInfo) == 0x10, "Car::pRideInfo");
@@ -40,3 +42,4 @@ static_assert(offsetof(Car, Gear) == 0x4D0, "Car::Gear");
 static_assert(offsetof(Car, HeadlightsOn) == 0x93D, "Car::HeadlightsOn");
 static_assert(offsetof(Car, BrakelightsOn) == 0x944, "Car::BrakelightsOn");
 static_assert(offsetof(Car, pDamage) == 0x958, "Car::pDamage");
+static_assert(offsetof(Car, Totaled) == 0x964, "Car::Totaled");

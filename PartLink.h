@@ -387,6 +387,15 @@ bool PartLink_IsPartFiltered(DWORD* CarPart, int CarTypeID, int CarSlotID)
 	return PartLink_MatchesFilter(CarPart, FilterKey);
 }
 
+// Whether the links of the installed parts allow this part to be listed for the slot. PartLink_Resolve must have run first.
+bool PartLink_IsPartListed(DWORD* CarPart, int CarTypeID, int CarSlotID)
+{
+	if (CarSlotID < 0 || CarSlotID >= CARSLOTID_NUM) return true;
+
+	return !PartLink_IsHiddenFromMenu(CarPart) && !PartLink_IsSlotHidden(CarSlotID)
+		&& PartLink_IsPartFiltered(CarPart, CarTypeID, CarSlotID);
+}
+
 // Called from DoUnlimiterStuffCodeCave.
 void LoadPartLinks()
 {

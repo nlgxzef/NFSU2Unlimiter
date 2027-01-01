@@ -43,7 +43,7 @@ struct CarDataMapping
 	int ExtremeTurboData;
 };
 
-// No structure needed for CarTypeMapping, it is a single integer.
+// No structure required for CarTypeMapping, it is a single integer.
 
 struct EngineData
 {
@@ -214,7 +214,7 @@ char* GetNameFromIndex(int index, std::vector<FileName>& FileList)
 // Creates CarSoundData\Conversion.log file to keep a list of converted files.
 void CreateNewConversionLog()
 {
-	if (!ConvertFromLegacyCST) return; // We don't need to log if we are not converting.
+	if (!ConvertFromLegacyCST) return; // Logging isn't required if we are not converting.
 
 	auto Path = CurrentWorkingDirectory / "CarSoundData" / "Conversion.log";
 	FILE* f = fopen(Path.string().c_str(), "w");
@@ -984,7 +984,7 @@ void SaveCarSoundData()
 	auto CarSoundDataPath = CurrentWorkingDirectory / "UnlimiterData" / "CarSoundData";
 	std::filesystem::create_directories(CarSoundDataPath, ErrorCode); // Create dir if it doesn't exist
 
-	// Every engine needs a sweetner file to refer to
+	// Every engine requires a sweetner file to refer to
 	if (SweetnerDataCount < EngineDataCount) SweetnerDataCount = EngineDataCount;
 
 	// Sweetner

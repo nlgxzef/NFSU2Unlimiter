@@ -283,6 +283,7 @@ void(__thiscall* PhysicsUpgradeSpecification_InstallAllPerfParts)(DWORD* Physics
 void(__thiscall* PhysicsUpgradeSpecification_InstallPerfPart_i)(DWORD* PhysicsUpgradeSpecification, int ePhysicsPerformancePart, bool, bool) = (void(__thiscall*)(DWORD*, int, bool, bool))0x599680;
 void(__thiscall* PhysicsUpgradeSpecification_InstallPerfPart)(DWORD* PhysicsUpgradeSpecification, DWORD* PerfPackagePart, bool, bool) = (void(__thiscall*)(DWORD*, DWORD*, bool, bool))0x5A6320;
 bool(__thiscall* Car_IsBlinking)(DWORD* Car) = (bool(__thiscall*)(DWORD*))0x5EBFA0;
+bool(__thiscall* Car_IsEngineBlown)(DWORD* Car) = (bool(__thiscall*)(DWORD*))0x5ECE00;
 void* (*eFrameMalloc)(int size) = (void* (*)(int))0x401E30;
 void(*bCopy_Position)(bMatrix4* dest, bMatrix4* src, bVector3* position) = (void(*)(bMatrix4*, bMatrix4*, bVector3*))0x401340;
 void(*bInvertMatrix)(bMatrix4* dest, bMatrix4* src) = (void(*)(bMatrix4*, bMatrix4*))0x43C7C0;

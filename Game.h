@@ -239,7 +239,7 @@ int LoaderCarInfo_Hook(bChunk* chunk)
 
 			injector::WriteMemory<BYTE>(0x5596CB, CarCountByte, true); // IceSelectionScreen::Setup
 			injector::WriteMemory<BYTE>(0x5EFC5A, CarCountByte, true); // sub_5EFAC0
-			injector::WriteMemory<BYTE>(0x89D2DC, CarCountByte, true); // QuantCarType (gets set before unlimiter so we need to overwrite it here)
+			injector::WriteMemory<BYTE>(0x89D2DC, CarCountByte, true); // QuantCarType (gets set before unlimiter so it's required to overwrite it here)
 			injector::WriteMemory<BYTE>(0x89D2E0, (BYTE)(CarCountByte + 1), true); // QuantCarType
 			injector::WriteMemory<BYTE>(0x610150, CarCountByte, true); // GetCarTypeInfoFromHash
 			injector::WriteMemory<BYTE>(0x61C671, CarCountByte, true); // CarLoader::LoadAllPartsAnims

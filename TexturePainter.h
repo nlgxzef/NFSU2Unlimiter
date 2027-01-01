@@ -378,7 +378,7 @@ static int FitColour(const RGB Px[16], WORD& c0, WORD& c1, int Idx[16])
 }
 
 // Writes a four colour block. The larger endpoint has to come first for DXT1 to read four colours
-// rather than three and a transparent one, so the ends are swapped where needed, which swaps index
+// rather than three and a transparent one, so the ends are swapped where required, which swaps index
 // 0 with 1 and 2 with 3. Two equal ends leave nothing to choose between and take index 0 throughout.
 static void WriteColour(BYTE* Block, WORD c0, WORD c1, const int Idx[16])
 {

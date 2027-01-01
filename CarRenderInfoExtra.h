@@ -302,7 +302,7 @@ struct CarRenderInfoExtra
 			CharPrefix = CarPart_GetAppliedAttributeUParam(Part, CT_bStringHash("TEXTURE_NAME_CHAR_PREFIX"), CT_bStringHash("LP_CHAR"));
 		}
 
-		if (!NumMorphTargets) return; // No need to assign, the plate is not customizable
+		if (!NumMorphTargets) return; // Not required to assign, the plate is not customizable
 
 		int r = NumMorphTargets - 2;
 

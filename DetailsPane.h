@@ -228,7 +228,7 @@ void SetOtherIcons(DWORD* CarPart)
 		if (CF)
 		{
 			DetailsGroup.CFIcon = 1;
-			DetailsGroup.PaintableIcon = 0; // If CF, it doesn't need to show the paintable icon.
+			DetailsGroup.PaintableIcon = 0; // If CF, it isn't required to show the paintable icon.
 		}
 		break;
 	}

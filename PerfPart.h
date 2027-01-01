@@ -42,7 +42,7 @@ DWORD GetPerfPartNameHash(PerfPart *part)
 
 	DWORD result = part->NameHash;
 
-	// Replace turbo with supercharger if needed
+	// Replace turbo with supercharger if required
 	if (UsesSupercharger(CarTypeID))
 	{
 		switch (part->NameHash)

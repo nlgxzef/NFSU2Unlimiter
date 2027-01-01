@@ -33,7 +33,7 @@ typedef struct
 /* A wrapper to call the functions which doesn't fit any calling convention.
  * This is usually caused by the "Link-Time Code Generation".
  *
- * Usage: After number of arguments, you need to push the register name (eax, ebx, etc.) and the argument itself.
+ * Usage: After number of arguments, you are required to push the register name (eax, ebx, etc.) and the argument itself.
  * If argument is pushed regularly, use "esp" as the register name.
  * Stack difference will get calculated by the function automatically.
  *

@@ -151,6 +151,7 @@ copy "$(TargetDir)*.pdb" "G:\Oyunlar\Need for Speed Underground 2 Dirty\scripts"
     <ClInclude Include="CareerEventData.h" />
     <ClInclude Include="CarEffect.h" />
     <ClInclude Include="CarLoader.h" />
+    <ClInclude Include="TrackStreamer.h" />
     <ClInclude Include="CarPart.h" />
     <ClInclude Include="CarPartDatabase.h" />
     <ClInclude Include="CarPartID.h" />

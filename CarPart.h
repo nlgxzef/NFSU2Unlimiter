@@ -149,28 +149,58 @@ bool CarPart_IsPaintableAtAnyLevel(CarPart* car_part)
     return car_part && CarPart_GetAppliedAttributeUParam((DWORD*)car_part, CT_bStringHash("UNPAINTABLE"), 1) == 0;
 }
 
-// Per-part unlock conditions, like UnlockCondition in _PresetCars.ini, but read from the part's own attributes:
-//   UNLOCK_TYPE = 2: offered once the career event named by UNLOCK_EVENT (for example S5_CIRCUIT_36) is completed
-//   UNLOCK_TYPE = 3: offered from career stage UNLOCK_AT on (the stage the player is in, 1-5)
-// The numbers match the preset conditions (PRESET_UNLOCK_*). There is no UNLOCK_HASH: U2's part lists hide locked parts.
-bool CarPart_IsUnlockConditionMet(CarPart* car_part)
+// RANDOM = 0 prevents a part from being picked at random. A part without the attribute can be picked.
+bool CarPart_CanBeRandom(DWORD* car_part)
 {
-    if (!car_part) return true;
+    return !car_part || CarPart_GetAppliedAttributeUParam(car_part, CT_bStringHash("RANDOM"), 1) != 0;
+}
+
+// Per-part unlock conditions, like UnlockCondition in _PresetCars.ini, but read from the part's own attributes:
+//   UNLOCK_TYPE = 1: unlocked from the start
+//   UNLOCK_TYPE = 2: unlocked once the career event named by UNLOCK_EVENT (for example S5_CIRCUIT_36) is completed
+//   UNLOCK_TYPE = 3: unlocked from career stage UNLOCK_AT on (the stage the player is in, 1-5)
+// They replace the game's unlock by group and upgrade level. A part without them follows the game's.
+// 2 and 3 match the preset conditions (PRESET_UNLOCK_*). There is no UNLOCK_HASH: U2's part lists hide locked parts.
+#define CARPART_UNLOCK_INITIALLY 1
+
+enum CarPartUnlockState
+{
+    CARPART_UNLOCK_BY_GAME = -1, // no condition on the part
+    CARPART_LOCKED = 0,
+    CARPART_UNLOCKED = 1
+};
+
+CarPartUnlockState CarPart_GetUnlockState(CarPart* car_part)
+{
+    if (!car_part) return CARPART_UNLOCK_BY_GAME;
 
     unsigned int Type = CarPart_GetAppliedAttributeUParam((DWORD*)car_part, CT_bStringHash("UNLOCK_TYPE"), 0);
+
+    if (Type == CARPART_UNLOCK_INITIALLY) return CARPART_UNLOCKED;
 
     if (Type == PRESET_UNLOCK_EVENT)
     {
         unsigned int Event = CarPart_GetAppliedAttributeUParam((DWORD*)car_part, CT_bStringHash("UNLOCK_EVENT"), 0); // the event name's hash
-        if (!Event) return true;
-        return PlayerCareerState_HasCompletedEvent((DWORD*)ThePlayerCareer, Event);
+        if (!Event) return CARPART_UNLOCK_BY_GAME;
+        return PlayerCareerState_HasCompletedEvent((DWORD*)ThePlayerCareer, Event) ? CARPART_UNLOCKED : CARPART_LOCKED;
     }
 
     if (Type == PRESET_UNLOCK_STAGE)
     {
         int Stage = (int)CarPart_GetAppliedAttributeUParam((DWORD*)car_part, CT_bStringHash("UNLOCK_AT"), 0);
-        return PlayerCareerState_CurrentStage >= Stage; // PlayerCareerState::NotifyStageCleared(n) moves it to n + 1
+        if (!Stage) return CARPART_UNLOCK_BY_GAME;
+        return PlayerCareerState_CurrentStage >= Stage ? CARPART_UNLOCKED : CARPART_LOCKED; // PlayerCareerState::NotifyStageCleared(n) moves it to n + 1
     }
 
-    return true;
+    return CARPART_UNLOCK_BY_GAME;
+}
+
+// The unlock state for a list that asks with the given filter, CARPART_UNLOCK_BY_GAME if the game should decide.
+// Filter 2 alone is the career garage, which asks for owned parts: an unlocked part has to be bought first.
+CarPartUnlockState CarPart_GetUnlockStateForFilter(int UnlockFilter, CarPart* car_part)
+{
+    if (*(bool*)_UnlockAllThings) return CARPART_UNLOCK_BY_GAME; // unlocks these too
+
+    CarPartUnlockState State = CarPart_GetUnlockState(car_part);
+    return State == CARPART_UNLOCKED && UnlockFilter == 2 ? CARPART_UNLOCK_BY_GAME : State;
 }

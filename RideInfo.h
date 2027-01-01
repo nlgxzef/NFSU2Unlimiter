@@ -734,7 +734,7 @@ void __fastcall RideInfo_SetStockParts(RideInfo* ride_info, void* EDX_Unused, in
             }
         }
 
-        // else: No need to assign, RideInfo inits them with 0
+        // else: Not required to assign, RideInfo inits them with 0
 
         // Check if ini has a custom stock part
         PartNameHash = RideInfo_GetStockPartNameHash(ride_info, EDX_Unused, i);
@@ -757,6 +757,65 @@ void __fastcall RideInfo_SetStockParts(RideInfo* ride_info, void* EDX_Unused, in
         RideInfo_UpdatePartsEnabled(ride_info, EDX_Unused);
 
 		CurrentVinylColor = (CurrentVinylColor + 1) % 4;
+    }
+}
+
+// Parts with RANDOM = 0 aren't picked at random: after this many tries, the slot gets its stock part instead
+#define RANDOM_PART_ATTEMPTS 5
+
+DWORD* (__thiscall* RideInfo_GetRandomPart_Game)(RideInfo* ride_info, int CarSlotID, int upgrade_level) = (DWORD * (__thiscall*)(RideInfo*, int, int))0x631CB0;
+DWORD* (__cdecl* GetRandomWheel_Game)(RideInfo* ride_info, int upgrade_level) = (DWORD * (__cdecl*)(RideInfo*, int))0x632DE0;
+DWORD* (__cdecl* GetRandomVinyl_Game)(RideInfo* ride_info, int upgrade_level, int* groups, int num_groups) = (DWORD * (__cdecl*)(RideInfo*, int, int*, int))0x61C4B0;
+
+// 0x633493, 0x6371AE, 0x6375BB
+DWORD* __fastcall RideInfo_GetRandomPart(RideInfo* ride_info, void* EDX_Unused, int CarSlotID, int upgrade_level)
+{
+    for (int i = 0; i < RANDOM_PART_ATTEMPTS; ++i)
+    {
+        DWORD* Part = RideInfo_GetRandomPart_Game(ride_info, CarSlotID, upgrade_level);
+        if (CarPart_CanBeRandom(Part)) return Part;
+    }
+
+    return RideInfo_GetStockPart(ride_info, CarSlotID);
+}
+
+// 0x6377D2
+DWORD* GetRandomWheel(RideInfo* ride_info, int upgrade_level)
+{
+    for (int i = 0; i < RANDOM_PART_ATTEMPTS; ++i)
+    {
+        DWORD* Part = GetRandomWheel_Game(ride_info, upgrade_level);
+        if (CarPart_CanBeRandom(Part)) return Part;
+    }
+
+    return RideInfo_GetStockPart(ride_info, CARSLOTID_FRONT_WHEEL);
+}
+
+// 0x633100, 0x63317D, 0x6331B1, 0x6331ED
+DWORD* GetRandomVinyl(RideInfo* ride_info, int upgrade_level, int* groups, int num_groups)
+{
+    for (int i = 0; i < RANDOM_PART_ATTEMPTS; ++i)
+    {
+        DWORD* Part = GetRandomVinyl_Game(ride_info, upgrade_level, groups, num_groups);
+        if (CarPart_CanBeRandom(Part)) return Part;
+    }
+
+    return nullptr; // no vinyl
+}
+
+// 0x6371E0
+void __fastcall RideInfo_SetRandomPaint(RideInfo* ride_info, void* EDX_Unused)
+{
+    DWORD* Paint = RideInfo_GetRandomPart(ride_info, EDX_Unused, CARSLOTID_BASE_PAINT, -1);
+    if (!Paint) return;
+
+    ride_info->mPartsTable[CARSLOTID_BASE_PAINT] = (CarPart*)Paint;
+    RideInfo_UpdatePartsEnabled(ride_info, EDX_Unused);
+
+    for (int i = CARSLOTID_VINYL_LAYER0; i <= CARSLOTID_VINYL_LAYER3; ++i)
+    {
+        ride_info->mPartsTable[i] = 0;
+        RideInfo_UpdatePartsEnabled(ride_info, EDX_Unused);
     }
 }
 

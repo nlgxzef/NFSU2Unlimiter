@@ -28,18 +28,24 @@ void __stdcall CubicCameraMover_ApplyRideHeight(CubicCameraMover* camera_mover, 
 	target->z += up->z * height;
 }
 
-// 0x453B44, in place of the eCreateLookAtMatrix call: eye and target are ready, the wall and road checks come after it
+// 0x453B2D, before the arguments of eCreateLookAtMatrix get pushed: eye and target are ready, the wall and road checks come after it.
+// The call itself (0x453B44) is left to other mods, which hook it for their own cameras
 void __declspec(naked) CubicCameraMover_Update_RideHeightCodeCave()
 {
 	_asm
 	{
-		push dword ptr ds: [esp + 0x10] // up
-		push dword ptr ds: [esp + 0x10] // target
-		push dword ptr ds: [esp + 0x10] // eye
+		lea edx, [esp + 0x60] // up
+		push edx
+		lea edx, [esp + 0x34] // target (esp + 0x30)
+		push edx
+		lea edx, [esp + 0x48] // eye (esp + 0x40)
+		push edx
 		push esi // CubicCameraMover
 		call CubicCameraMover_ApplyRideHeight
 
-		push 0x5BA9A0 // eCreateLookAtMatrix, with the same arguments
+		lea edx, [esp + 0x60]
+		push edx
+		push 0x453B32
 		retn
 	}
 }

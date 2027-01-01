@@ -1151,6 +1151,11 @@ void __fastcall CarRenderInfo_RenderNeon(CarRenderInfo* car_render_info, void* E
 	}
 }
 
+bool IsDragRace()
+{
+	return *(bool*)0x89E7D8 || *(int*)0x890108; // g_tweakIsDragRace
+}
+
 void CarRenderInfo_SetLightState(CarRenderInfo* car_render_info, int LightID, bool on)
 {
 	Car* TheCar = car_render_info->pCar;
@@ -1175,12 +1180,15 @@ void CarRenderInfo_SetLightState(CarRenderInfo* car_render_info, int LightID, bo
 				else extra->OnLights &= ~LIGHT_REVERSE;
 
 				// Flashers
-				if (Car_IsBlinking((DWORD*)TheCar)) extra->OnLights |= (LIGHT_LSIGNAL + LIGHT_RSIGNAL); // blinking (reset)
+				if (Car_IsBlinking((DWORD*)TheCar) || (IsDragRace() && (Car_IsEngineBlown((DWORD*)TheCar) || TheCar->Totaled))) extra->OnLights |= (LIGHT_LSIGNAL + LIGHT_RSIGNAL); // blinking (reset), or blown engine or totaled in drag races
 				else extra->OnLights &= ~(LIGHT_LSIGNAL + LIGHT_RSIGNAL);
 
 				// Broken lights, from the game's breakable damage (CarDamage::RecalculateBreakableDamage, 2 bits per BreakableCarDamageInfoTable item).
 				// A light breaks from the first damage level, like the windows do. Each vanilla light breaks the other lights on its side.
-				unsigned int DamageBits = TheCar->pDamage ? TheCar->pDamage->PartDamageBits : 0;
+				// Lights only break on cars with DamageLights enabled.
+				RideInfo* ride = car_render_info->pRideInfo;
+				bool DamageLights = ride && CarConfigs[ride->Type].Textures.DamageLights;
+				unsigned int DamageBits = DamageLights && CarDamage_IsVisible(TheCar->pDamage) ? TheCar->pDamage->PartDamageBits : 0;
 				int BrokenLights = 0;
 				if ((DamageBits >> (2 * 4)) & 3) BrokenLights |= LIGHT_LHEAD | LIGHT_LFSIGNAL; // Headlight Left
 				if ((DamageBits >> (2 * 5)) & 3) BrokenLights |= LIGHT_RHEAD | LIGHT_RFSIGNAL; // Headlight Right
@@ -1217,8 +1225,6 @@ int CarRenderInfo_GetLightState(CarRenderInfo* car_render_info, int LightID)
 	if (!car_render_info->pCar && !LightTextureSwapInFE) return 0; // front end: the game always keeps them off
 
 	int result = 0; // OFF
-	bool LightsOn = false;
-	bool DamageLights = false;
 
 	CarRenderInfoExtra* extra = CarRenderInfo_GetExtra(car_render_info);
 
@@ -1226,18 +1232,11 @@ int CarRenderInfo_GetLightState(CarRenderInfo* car_render_info, int LightID)
 	{
 		CarRenderInfo_SetLightState(car_render_info, -1, true); // Read all (HL + BL) from Car struct and write into CRI first
 
-		RideInfo* ride = car_render_info->pRideInfo;
-		if (ride)
-		{
-			//LightsOn = CarConfigs[RideInfo[0]].Textures.HeadlightOn;
-			DamageLights = CarConfigs[ride->Type].Textures.DamageLights;
-		}
-
 		int OnLights = extra->OnLights;
 		int BrokenLights = extra->BrokenLights;
 
 		if (OnLights & LightID) result = 1; // ON
-		if (BrokenLights & LightID) result = DamageLights ? 2 : 0; // DAMAGE0 or OFF
+		if (BrokenLights & LightID) result = 2; // DAMAGE0
 	}
 
 	return result;
@@ -1284,13 +1283,12 @@ void __fastcall CarRenderInfo_UpdateLightStateTextures(CarRenderInfo* car_render
 	CarRenderInfo_SetLightState(car_render_info, -1, true); // refresh on and broken lights from the Car
 	CarRenderInfoExtra* extra = CarRenderInfo_GetExtra(car_render_info);
 	int BrokenLights = extra ? extra->BrokenLights : 0;
-	int BrokenState = (car_render_info->pRideInfo && CarConfigs[car_render_info->pRideInfo->Type].Textures.DamageLights) ? 2 : 0; // DAMAGE0 or OFF, as in CarRenderInfo_GetLightState
 
 	// Headlights
 	int LeftHLState = (*(int*)ForceHeadlightsOn) ? 1 : CarRenderInfo_GetLightState(car_render_info, LIGHT_LHEAD);
 	int RightHLState = (*(int*)ForceHeadlightsOn) ? 1 : CarRenderInfo_GetLightState(car_render_info, LIGHT_RHEAD);
-	if (BrokenLights & LIGHT_LHEAD) LeftHLState = BrokenState;
-	if (BrokenLights & LIGHT_RHEAD) RightHLState = BrokenState;
+	if (BrokenLights & LIGHT_LHEAD) LeftHLState = 2; // DAMAGE0
+	if (BrokenLights & LIGHT_RHEAD) RightHLState = 2;
 
 	DWORD ReplaceHLLeft = CarRenderInfo_PickLightTexture(car_render_info, UsedTextureInfos->ReplaceHeadlightHash, LeftHLState);
 	DWORD ReplaceHLRight = CarRenderInfo_PickLightTexture(car_render_info, UsedTextureInfos->ReplaceHeadlightHash, RightHLState);
@@ -1338,8 +1336,8 @@ void __fastcall CarRenderInfo_UpdateLightStateTextures(CarRenderInfo* car_render
 	}
 
 	// Brakelights
-	int LeftBLState = (BrokenLights & LIGHT_LBRAKE) ? BrokenState : LeftBrakelightState;
-	int RightBLState = (BrokenLights & LIGHT_RBRAKE) ? BrokenState : RightBrakelightState;
+	int LeftBLState = (BrokenLights & LIGHT_LBRAKE) ? 2 : LeftBrakelightState;
+	int RightBLState = (BrokenLights & LIGHT_RBRAKE) ? 2 : RightBrakelightState;
 	int CentreBLState = CarRenderInfo_GetLightState(car_render_info, LIGHT_CBRAKE); // centre only, so a broken side brakelight doesn't break it
 
 	// Plain _OFF brakelight, for when _ONF is in use. _GLASS_OFF is always stored, so the brakelight texture name is walked back from it.
@@ -1496,10 +1494,10 @@ const int DamageZoneSectors[DAMAGE_ZONE_NUM][8] =
 };
 
 // Like CarDamage::RecalculateBreakableDamage: no visible damage unless the game's visual damage (byte_89E7D2) is on,
-// and nothing either until the car's visible damage gets turned on (CarDamage+8, after its first hard crash)
+// and nothing either until the car's visible damage gets turned on (VisibleDamageEnabled, after its first hard crash)
 bool CarDamage_IsZoneDamaged(CarDamage* damage, int zone)
 {
-	if (!damage || !*((BYTE*)damage + 8) || !*(BYTE*)0x89E7D2) return false; // +8 is a byte (CarDamage::SetVisibleDamageEnabled)
+	if (!CarDamage_IsVisible(damage)) return false;
 
 	BYTE* SectorDamage = (BYTE*)damage + 0x14; // BodyDamage's per-sector damage, 0-255
 	for (int i = 0; i < 8 && DamageZoneSectors[zone][i] >= 0; i++)
@@ -3088,7 +3086,8 @@ bool CarPart_GetColourAttributes(DWORD* part, int ColorID, DWORD* colour)
 
 DWORD* FindPartWithLevel(int CarType, unsigned int slot_id, int upgrade_level); // RideInfo.h
 
-// The part RideInfo_SetStockParts puts in a slot: the car's custom stock part ([StockParts]), else the first one of upgrade level 0
+// The part RideInfo_SetStockParts puts in a slot: the car's custom stock part ([StockParts]), else the slot's default one,
+// else the first one of upgrade level 0. Vinyls and decals have none.
 DWORD* RideInfo_GetStockPart(RideInfo* ride, int CarSlotID)
 {
 	int CarType = ride->Type;
@@ -3099,6 +3098,53 @@ DWORD* RideInfo_GetStockPart(RideInfo* ride, int CarSlotID)
 		DWORD* Part = CarPartDatabase_NewGetCarPart((DWORD*)_CarPartDB, CarType, CarSlotID, CarConfigs[CarType].StockParts.Parts[CarSlotID], 0, -1);
 		if (Part) return Part;
 	}
+
+	DWORD PartNameHash = 0;
+
+	switch (CarSlotID)
+	{
+	case CARSLOTID_BASE_PAINT:
+		PartNameHash = CarTypeInfoArray[CarType].DefaultBasePaint;
+		break;
+	case CARSLOTID_ROOF:
+		PartNameHash = CT_bStringHash("ROOF_STYLE00");
+		break;
+	case CARSLOTID_NEON:
+	case CARSLOTID_NEON_CABIN:
+	case CARSLOTID_NEON_ENGINE:
+	case CARSLOTID_NEON_TRUNK:
+		PartNameHash = CT_bStringHash("NEON_NONE");
+		break;
+	case CARSLOTID_HUD_BACKING_COLOUR:
+	case CARSLOTID_HUD_NEEDLE_COLOUR:
+	case CARSLOTID_HUD_CHARACTER_COLOUR:
+		PartNameHash = CT_bStringHash("WHITE");
+		break;
+	default:
+		if ((CarSlotID >= CARSLOTID_VINYL_LAYER0 && CarSlotID <= CARSLOTID_VINYL_LAYER3)
+			|| (CarSlotID >= CARSLOTID_DECAL_HOOD_TEX0 && CarSlotID <= CARSLOTID_DECAL_RIGHT_QUARTER_TEX7)) return nullptr;
+
+		if (CarSlotID >= CARSLOTID_VINYL_COLOUR0_0 && CarSlotID <= CARSLOTID_VINYL_COLOUR3_3)
+		{
+			const DWORD DefaultVinylColorHashes[] = {
+				CT_bStringHash("VINYL_L1_COLOR09"),
+				CT_bStringHash("VINYL_L1_COLOR02"),
+				CT_bStringHash("VINYL_L2_COLOR11"),
+				CT_bStringHash("VINYL_L1_COLOR01")
+			};
+			PartNameHash = DefaultVinylColorHashes[(CarSlotID - CARSLOTID_VINYL_COLOUR0_0) % 4];
+		}
+		break;
+	}
+
+	if (PartNameHash)
+	{
+		DWORD* Part = CarPartDatabase_NewGetCarPart((DWORD*)_CarPartDB, CarType, CarSlotID, PartNameHash, 0, -1);
+		if (!Part && CarSlotID == CARSLOTID_BASE_PAINT) // If the paint is invalid
+			Part = CarPartDatabase_NewGetCarPart((DWORD*)_CarPartDB, CarType, CarSlotID, CT_bStringHash("GLOSS_L1_COLOR01"), 0, -1);
+		if (Part) return Part;
+	}
+
 	return FindPartWithLevel(CarType, CarSlotID, 0);
 }
 
@@ -3271,6 +3317,41 @@ void RenderLightBeam(DWORD* view, bMatrix4* l_w, DWORD* texture_info, const CarL
 
 // Colours (0x00BBGGRR) of the car's reverse lights on each side (0 left, 1 right), 0 without one. White when the part doesn't set one.
 // They're looked up in the models, as the game's own flare list doesn't have them.
+// Light marker's matrix on the car. Spoilers, roof scoops and aftermarket mirrors are drawn on a marker of the car (CarRenderInfo::Render),
+// so with OFFSET_MARKERS, their light markers are relative to it instead of the car's origin.
+bMatrix4 CarRenderInfo_GetLightMarkerMatrix(CarRenderInfo* car_render_info, int CarSlotID, int Piece, ePositionMarker* LightMarker)
+{
+	bMatrix4 Result = LightMarker->Matrix;
+
+	ePositionMarker* PartMarker = 0;
+	switch (CarSlotID)
+	{
+	case CARSLOTID_SPOILER:
+		PartMarker = car_render_info->SpoilerPositionMarker;
+		break;
+	case CARSLOTID_ROOF:
+		PartMarker = car_render_info->RoofScoopPositionMarker;
+		break;
+	case CARSLOTID_WING_MIRROR:
+		PartMarker = Piece == 0 ? car_render_info->MirrorBodyLeftPositionMarker : car_render_info->MirrorBodyRightPositionMarker;
+		break;
+	}
+	if (!PartMarker || !car_render_info->pRideInfo) return Result;
+
+	CarPart* Part = (CarPart*)car_render_info->pRideInfo->mPartsTable[CarSlotID];
+	if (!Part || !CarPart_GetAppliedAttributeUParam((DWORD*)Part, CT_bStringHash("OFFSET_MARKERS"), 0)) return Result;
+
+	bMatrix4 PartMatrix = PartMarker->Matrix;
+	if (CarSlotID == CARSLOTID_WING_MIRROR)
+	{
+		if (!(Part->GroupNumber_UpgradeLevel >> 5)) return Result; // stock mirrors aren't drawn on the markers
+		if (Piece == 1) PartMatrix.v1.y = -PartMatrix.v1.y; // as they're drawn
+	}
+	Result.v3.w = 1.0f;
+	eMulMatrix(&Result, &Result, &PartMatrix);
+	return Result;
+}
+
 void CarRenderInfo_GetReverseLightColours(CarRenderInfo* car_render_info, bool own_colours, DWORD* colours)
 {
 	DWORD Left = 0, Right = 0;
@@ -3291,7 +3372,7 @@ void CarRenderInfo_GetReverseLightColours(CarRenderInfo* car_render_info, bool o
 		for (ePositionMarker* Marker = eModel_GetPositionMarker(Model, 0); Marker; Marker = eModel_GetPositionMarker(Model, Marker))
 		{
 			if (Marker->NameHash != CT_bStringHash("LEFT_REVERSE") && Marker->NameHash != CT_bStringHash("RIGHT_REVERSE")) continue;
-			if (Marker->Matrix.v3.y > car_render_info->PivotPosition.y) colours[0] = Left;
+			if (CarRenderInfo_GetLightMarkerMatrix(car_render_info, i / 2, i % 2, Marker).v3.y > car_render_info->PivotPosition.y) colours[0] = Left;
 			else colours[1] = Right;
 		}
 	}
@@ -3346,7 +3427,7 @@ void __fastcall CarRenderInfo_RenderSingularLightGlow(CarRenderInfo* car_render_
 	{
 		CarLightBeamMarker Markers[2];
 		CarRenderInfo_GetLightBeamMarkers(car_render_info, CT_bStringHash("LEFT_HEADLIGHT"), CT_bStringHash("RIGHT_HEADLIGHT"), 1.0f, Markers);
-		bool NoMarkers = !Markers[0].Count && !Markers[1].Count; // where they are on an average car then, as the game's glow doesn't need markers either
+		bool NoMarkers = !Markers[0].Count && !Markers[1].Count; // where they are on an average car then, as the game's glow doesn't require markers either
 
 		for (int Side = 0; Side < 2; Side++)
 		{
@@ -3609,6 +3690,7 @@ void __fastcall CarRenderInfo_CreateCarLightFlares(CarRenderInfo* car_render_inf
 {
 	DWORD* Model;
 	ePositionMarker* Marker;
+	bMatrix4 MarkerMatrix;
 	eLightFlare* Flare, *Last;
 	int FlareType = 0;
 	bool CopFlare = false;
@@ -3772,13 +3854,14 @@ void __fastcall CarRenderInfo_CreateCarLightFlares(CarRenderInfo* car_render_inf
 						extra->CopLightPhase[CopGroup] = CopPhase;
 					}
 
-					Flare->PositionX = Marker->Matrix.v3.x - car_render_info->PivotPosition.x;
-					Flare->PositionY = Marker->Matrix.v3.y - car_render_info->PivotPosition.y;
-					Flare->PositionZ = Marker->Matrix.v3.z - car_render_info->PivotPosition.z;
+					MarkerMatrix = CarRenderInfo_GetLightMarkerMatrix(car_render_info, i / 2, i % 2, Marker);
+					Flare->PositionX = MarkerMatrix.v3.x - car_render_info->PivotPosition.x;
+					Flare->PositionY = MarkerMatrix.v3.y - car_render_info->PivotPosition.y;
+					Flare->PositionZ = MarkerMatrix.v3.z - car_render_info->PivotPosition.z;
 					Flare->ReflectPosZ = 0;
-					Flare->DirectionX = Marker->Matrix.v2.x;
-					Flare->DirectionY = Marker->Matrix.v2.y;
-					Flare->DirectionZ = Marker->Matrix.v2.z;
+					Flare->DirectionX = MarkerMatrix.v2.x;
+					Flare->DirectionY = MarkerMatrix.v2.y;
+					Flare->DirectionZ = MarkerMatrix.v2.z;
 
 					//Add to list
 					Last = (eLightFlare*)car_render_info->LightFlareList.HeadNode.Prev;
@@ -4781,7 +4864,7 @@ void CarRenderInfo_UpdateNeonPulse(CarRenderInfo* car_render_info, float undergl
 
 	if (neon_engine)
 		car_render_info->EngineNeonColour.CurrentColour = CarRenderInfo_PulseColour(car_render_info->EngineNeonColour.Colour, car_render_info->EngineNeonColour.ColourDiff, pulse, flicker);
-	if (CabinNeonFix && (neon_engine || neon_cabin)) // CarRenderInfo_Render_CabinNeonFixCodeCave2 @ 0x622BD9 (needed an engine neon there)
+	if (CabinNeonFix && (neon_engine || neon_cabin)) // CarRenderInfo_Render_CabinNeonFixCodeCave2 @ 0x622BD9 (required an engine neon there)
 		car_render_info->CabinNeonColour.CurrentColour = CarRenderInfo_PulseColour(car_render_info->CabinNeonColour.Colour, car_render_info->CabinNeonColour.ColourDiff, pulse, flicker);
 	if (neon_trunk)
 		car_render_info->TrunkNeonColour.CurrentColour = CarRenderInfo_PulseColour(car_render_info->TrunkNeonColour.Colour, car_render_info->TrunkNeonColour.ColourDiff, pulse, flicker);
