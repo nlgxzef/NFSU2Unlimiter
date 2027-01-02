@@ -3382,10 +3382,18 @@ void RenderLightBeamVertices(DWORD* texture_info, LightBeamVertex* vertices, int
 	((HRESULT(__stdcall*)(void*))Methods[0x110 / 4])(Effect);
 }
 
+// DirectLightGlow: the glows are drawn straight on the road instead of its reflection, so they're as visible on dry roads.
+// Always on with NFSU2CustomShaders, as its road shaders only show the reflection in puddles.
+#define LIGHT_BEAM_DIRECT_INTENSITY (CustomShadersCompatibility ? 0.25f : 0.45f) // the road no longer dims them as it does its reflections. NFSU2CustomShaders' shader draws them brighter
+#define EFFECT_WORLDNOFOG 7
+#define graphicsEffects ((BYTE**)0x86EB28)
+bool LightBeamsDirect = false; // drawing them on the road now
+
 void RenderLightBeam(DWORD* view, TopologyCoordinate* topology, bMatrix4* l_w, DWORD* texture_info, const CarLightBeamMarker& marker, DWORD colour, float start, float scale, float intensity)
 {
 	static LightBeamVertex Vertices[LIGHT_BEAM_MAX_ROWS * LIGHT_BEAM_MAX_COLUMNS * 6];
 	const bVector3* Camera = ((eView*)view)->pCamera ? (bVector3*)((BYTE*)((eView*)view)->pCamera + 0x40) : nullptr;
+	if (LightBeamsDirect) intensity *= LIGHT_BEAM_DIRECT_INTENSITY * DirectLightGlowBrightness;
 	int Count = BuildLightBeam(Vertices, topology, Camera, l_w, marker, ScaleColour(colour & 0xFFFFFF, intensity) | 0x80000000, start, scale);
 	RenderLightBeamVertices(texture_info, Vertices, Count);
 }
@@ -3491,6 +3499,7 @@ void CarRenderInfo_GetRearLightBeams(CarRenderInfo* car_render_info, CarLightBea
 // Like their flares, the brakelights' beams are always on, brighter while braking. The game has no glow of its own for them.
 void __fastcall CarRenderInfo_RenderSingularLightGlow(CarRenderInfo* car_render_info, void* EDX_Unused, DWORD* view, bMatrix4* l_w, unsigned int colour)
 {
+	if (DirectLightGlow && !LightBeamsDirect) return; // not in the reflection
 	if (l_w->v2.z < 0.707f) return; // car isn't upright
 
 	CarRenderInfoExtra* extra = CarRenderInfo_GetExtra(car_render_info);
@@ -3530,6 +3539,35 @@ void __fastcall CarRenderInfo_RenderSingularLightGlow(CarRenderInfo* car_render_
 		if (Markers[Side].Count && Colours[Side]) RenderLightBeam(view, &Topology, l_w, TextureInfo, Markers[Side], Colours[Side], BRAKELIGHT_BEAM_START, BRAKELIGHT_BEAM_SCALE, 1.0f);
 	}
 	TopologyCoordinate_dt(&Topology);
+}
+
+void(__cdecl* RenderCarsTexturedHeadlights)(DWORD* view) = (void(__cdecl*)(DWORD*))0x615490;
+void(__cdecl* RenderCars_Game)(DWORD* view) = (void(__cdecl*)(DWORD*))0x6316D0;
+
+// 0x5CB32A: eDisplayFrame, after the world and before the cars. Starts and ends the effect as the game does for RenderDebugTopology (0x5CB49B)
+void RenderCars_LightBeams(DWORD* view)
+{
+	BYTE* Effect = graphicsEffects[EFFECT_WORLDNOFOG];
+	DWORD* Methods = *(DWORD**)Effect;
+	void* D3DEffect = *(void**)(Effect + 0x20);
+	DWORD* D3DMethods = *(DWORD**)D3DEffect;
+	UINT Passes;
+
+	currentGraphicsEffect = Effect;
+	((void(__thiscall*)(void*))Methods[1])(Effect);
+	graphicsDevice->SetVertexDeclaration(*(IDirect3DVertexDeclaration9**)(Effect + 0x24));
+	((HRESULT(__stdcall*)(void*, UINT*, DWORD))D3DMethods[0x104 / 4])(D3DEffect, &Passes, 0);
+
+	LightBeamsDirect = true;
+	RenderCarsTexturedHeadlights(view);
+	LightBeamsDirect = false;
+
+	((void(__thiscall*)(void*))Methods[2])(Effect);
+	((HRESULT(__stdcall*)(void*))D3DMethods[0x114 / 4])(D3DEffect);
+	currentGraphicsEffect = nullptr;
+	graphicsDevice->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+
+	RenderCars_Game(view);
 }
 
 #define BRAKELIGHT_TAIL_INTENSITY 0.85f // brakelight flare intensity when not braking
@@ -4890,6 +4928,8 @@ void CarRenderInfo_SetTrafficCarReflection(Car* car, DWORD* light_context, DWORD
 }
 
 // 0x5CF54E: eFlushTextureBucketList, sets the light material of a model. ebp is the model (+0x1C light context), 0x100 in the flags is the reflection
+DWORD eFlushTextureBucketList_SetLightMaterial = 0x5BD4A0;
+
 void __declspec(naked) eFlushTextureBucketList_TrafficCarReflectionCodeCave()
 {
 	__asm
@@ -4902,8 +4942,24 @@ void __declspec(naked) eFlushTextureBucketList_TrafficCarReflectionCodeCave()
 		and dword ptr [esp + 8], ~0x100
 
 	setmaterial:
-		push 0x5BD4A0
-		retn
+		jmp dword ptr [eFlushTextureBucketList_SetLightMaterial]
+	}
+}
+
+// The same when another mod has a jump there: no return address on the stack
+void __declspec(naked) eFlushTextureBucketList_TrafficCarReflectionJumpCodeCave()
+{
+	__asm
+	{
+		mov eax, [ebp + 0x1C]
+		test eax, eax
+		jz setmaterial
+		cmp dword ptr [eax + LIGHT_CONTEXT_REFLECTION * 4], LIGHT_CONTEXT_NO_REFLECTION
+		jne setmaterial
+		and dword ptr [esp + 4], ~0x100
+
+	setmaterial:
+		jmp dword ptr [eFlushTextureBucketList_SetLightMaterial]
 	}
 }
 

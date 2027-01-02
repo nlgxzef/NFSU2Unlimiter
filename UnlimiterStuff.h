@@ -13,6 +13,9 @@ BYTE CarCountByte; // CarCount clamped to a byte
 bool PresetCarsInCustomize, PresetCarsInQuickRace, PresetCarsInOnline, ShowPresetNames, UnlockSponsorCarsWithoutCheats, SeparateRims, AnySizeWheelComposite, KeepDamageAfterActionCameras, CarMemoryPoolFix, ReplayFreezeFix, HideVinylsWithoutTexture;
 int AnySizeSkinComposite;
 int SingularLightGlow;
+bool DirectLightGlow;
+float DirectLightGlowBrightness;
+bool CustomShadersCompatibility;
 int LightFlareReflectionFix;
 bool DisableTrafficCarReflections;
 bool CopCarsCategory, TrafficCarsCategory, ShowCarNamesEverywhere, ShowDebugCarCustomize;
@@ -159,6 +162,10 @@ int Init()
 	ExtendFeCarLimits = mINI_ReadInteger(Settings, "Misc", "ExtendFeCarLimits", 1) != 0;// Doubles the amount of stock and tuned cars a player can have in a profile.
 	StaticCameraGenericFallback = mINI_ReadInteger(Settings, "Misc", "StaticCameraGenericFallback", 1) != 0;
 	SingularLightGlow = mINI_ReadInteger(Settings, "Misc", "SingularLightGlow", 1);
+	DirectLightGlow = mINI_ReadInteger(Settings, "Misc", "DirectLightGlow", 0) != 0;
+	DirectLightGlowBrightness = mINI_ReadFloat(Settings, "Misc", "DirectLightGlowBrightness", 1.0f);
+	if (!(DirectLightGlowBrightness >= 0.0f)) DirectLightGlowBrightness = 0.0f;
+	CustomShadersCompatibility = GetModuleHandleA("NFSU2CustomShaders.asi") != NULL;
 	SortStockCarsByStage = mINI_ReadInteger(Settings, "Misc", "SortStockCarsByStage", 0) != 0;
 	FilterDecalsByInitials = Clamp(mINI_ReadInteger(Settings, "Misc", "FilterDecalsByInitials", 1), 0, 2);
 	HoodDecalsOnCustomHoods = mINI_ReadInteger(Settings, "Misc", "HoodDecalsOnCustomHoods", 1) != 0;
@@ -703,7 +710,9 @@ int Init()
 		injector::MakeCALL(0x4127EE, CarLoader_Load_TrafficCar, true); // StreamingTrafficCarManager::DoSnapshot
 		injector::MakeCALL(0x412B97, CarLoader_Load_TrafficCar, true); // StreamingTrafficCarManager::Update
 		injector::MakeCALL(0x412DFA, CarLoader_Load_TrafficCar, true); // StreamingTrafficCarManager::StartLoadingAllUnloadedCarTypes
-		injector::MakeCALL(0x633C1C, CompositeSkin_SkipTrafficSkins, true); // CarLoader::CompositeSkin
+		// CarLoader::CompositeSkin. Calls what was there before, as shader mods also hook it to build their vinyl masks
+		void* CompositeSkin_Previous = injector::MakeCALL(0x633C1C, CompositeSkin_SkipTrafficSkins, true).get();
+		if (CompositeSkin_Previous) CompositeSkin_Game = (int(*)(RideInfo*))CompositeSkin_Previous;
 		injector::MakeCALL(0x4200AB, Car_ChangeCarType_RandomTrafficSkin, true); // StreamingTrafficCarManager::FinishedLoadingAllRideInfos
 		injector::MakeCALL(0x5FB7DB, Car_SwitchSkin_TrafficSkin, true); // Car::DoSnapshot
 
@@ -805,10 +814,19 @@ int Init()
 	CarRenderInfo_Render_InstallWheelDrawHooks(); // CarRenderInfo::Render, tires, spinners and brakes
 	if (!DisableCamHeightAdjust) injector::MakeJMP(0x453B2D, CubicCameraMover_Update_RideHeightCodeCave, true); // CubicCameraMover::Update, the driving camera follows the body's height
 
+	// NFSU2CustomShaders replaces the headlight shaders, so there are no projections with it. Its own headlight glow (TextureHeadlights) stays without SingularLightGlow
+	bool KeepTexturedHeadlights = false;
+	if (CustomShadersCompatibility)
+	{
+		if (SingularLightGlow > 1) SingularLightGlow = 1;
+		DirectLightGlow = true;
+		KeepTexturedHeadlights = injector::GetBranchDestination(0x615616, true).as_int() != 0x60D5D0;
+	}
+
 	if (!DisableLightFlareColors)
 	{
 		injector::MakeCALL(0x6389D6, CarRenderInfo_CreateCarLightFlares, true); // CarRenderInfo::CarRenderInfo
-		if (!SingularLightGlow) injector::MakeCALL(0x615616, CarRenderInfo_RenderTextureHeadlights, true); // RenderCarsTexturedHeadlights
+		if (!SingularLightGlow && !KeepTexturedHeadlights) injector::MakeCALL(0x615616, CarRenderInfo_RenderTextureHeadlights, true); // RenderCarsTexturedHeadlights
 		injector::MakeCALL(0x6317DF, CarRenderInfo_UpdateCarDynamicLights, true); // RenderCars
 		injector::MakeCALL(0x631979, CarRenderInfo_UpdateCarDynamicLights, true); // RenderCars
 		injector::MakeCALL(0x63A5F8, CarRenderInfo_InitCarDynamicLights, true); // Car::InitRenderInfo
@@ -835,6 +853,11 @@ int Init()
 	{
 		injector::MakeNOP(0x615606, 2, true); // RenderCarsTexturedHeadlights, also for cars without their headlights on
 		injector::MakeCALL(0x615616, CarRenderInfo_RenderSingularLightGlow, true); // RenderCarsTexturedHeadlights
+		if (DirectLightGlow)
+		{
+			void* RenderCars_Previous = injector::MakeCALL(0x5CB32A, RenderCars_LightBeams, true).get(); // eDisplayFrame
+			if (RenderCars_Previous) RenderCars_Game = (void(__cdecl*)(DWORD*))RenderCars_Previous;
+		}
 
 		if (SingularLightGlow >= 2)
 		{
@@ -933,7 +956,14 @@ int Init()
 		// Rotating brake discs: hides rotor or caliper strips while a brake pass is drawn (the same cave as the material-based replacement)
 		injector::MakeJMP(0x5C5A94, eViewPlatInterface_Render_MatBasedReplacementCodeCave, true); // eViewPlatInterface::Render
 
-		if (DisableTrafficCarReflections) injector::MakeCALL(0x5CF54E, eFlushTextureBucketList_TrafficCarReflectionCodeCave, true); // eFlushTextureBucketList
+		if (DisableTrafficCarReflections)
+		{
+			// eFlushTextureBucketList. Goes on to what was there before, as shader mods also hook it, with a call or a jump
+			void* SetLightMaterial_Previous = injector::ReadMemory<BYTE>(0x5CF54E, true) == 0xE9
+				? injector::MakeJMP(0x5CF54E, eFlushTextureBucketList_TrafficCarReflectionJumpCodeCave, true).get()
+				: injector::MakeCALL(0x5CF54E, eFlushTextureBucketList_TrafficCarReflectionCodeCave, true).get();
+			if (SetLightMaterial_Previous) eFlushTextureBucketList_SetLightMaterial = (DWORD)SetLightMaterial_Previous;
+		}
 	}
 	
 	// Fix the crash when the loaded cars don't fit in the car memory pool
