@@ -718,6 +718,7 @@ void __declspec(naked) CarRenderInfo_TriggerEffect_TireSmokeCodeCave()
 }
 
 bool CarRenderInfo_GetBodyKitStance(CarRenderInfo* car_render_info, bMatrix4* stance);
+float CarRenderInfo_GetBodyKitAttribute(CarRenderInfo* car_render_info, DWORD hash);
 void CarRenderInfo_ApplyBodyKitStance(CarRenderInfo* car_render_info, bMatrix4* body_world);
 
 // The same for a car position and matrix kept apart: copies of both, moved by the body kit's stance
@@ -1185,9 +1186,9 @@ void CarRenderInfo_SetLightState(CarRenderInfo* car_render_info, int LightID, bo
 
 				// Broken lights, from the game's breakable damage (CarDamage::RecalculateBreakableDamage, 2 bits per BreakableCarDamageInfoTable item).
 				// A light breaks from the first damage level, like the windows do. Each vanilla light breaks the other lights on its side.
-				// Lights only break on cars with DamageLights enabled.
+				// Lights only break on cars with DamageLights enabled, and never with DisableLightFlareColors.
 				RideInfo* ride = car_render_info->pRideInfo;
-				bool DamageLights = ride && CarConfigs[ride->Type].Textures.DamageLights;
+				bool DamageLights = !DisableLightFlareColors && ride && CarConfigs[ride->Type].Textures.DamageLights;
 				unsigned int DamageBits = DamageLights && CarDamage_IsVisible(TheCar->pDamage) ? TheCar->pDamage->PartDamageBits : 0;
 				int BrokenLights = 0;
 				if ((DamageBits >> (2 * 4)) & 3) BrokenLights |= LIGHT_LHEAD | LIGHT_LFSIGNAL; // Headlight Left
@@ -2759,10 +2760,8 @@ float copm = 12.0f;
 float copt = 1.5f;
 int copModulo = 19;
 float copWhiteMul = 3.0f;
-float dword_903544 = 4.0f;
 int counter_32323 = 0;
 int counter_32327 = 0;
-int dword_9B0974 = 0;
 float flt_9B3504 = 0.2617994f;
 float flt_9B0BD0 = 0.78539819f;
 
@@ -3012,44 +3011,20 @@ float coplightflicker(float time, int offset)
 
 float coplightflicker2(float time, int whichcolor, int flarecount)
 {
-	int v3; // esi
-	double v4; // st7
-	float a1a; // [esp+0h] [ebp-Ch]
-	float v7; // [esp+4h] [ebp-8h]
-	float v8; // [esp+4h] [ebp-8h]
-	float v9; // [esp+8h] [ebp-4h]
-
-	v3 = whichcolor;
 	counter_32327 = (counter_32327 + 1) % copModulo;
-	if (*(float*)&whichcolor == 0.0)
+
+	float Blink = bSin(6.2831855f / flt_9B3504 * time + 1.5707964f);
+	Blink *= Blink;
+
+	if (whichcolor == 2)
 	{
-		whichcolor = dword_9B0974;
-	}
-	else if (whichcolor == 1)
-	{
-		whichcolor = 3.1415927f; // pi
-	}
-	else if (whichcolor == 2)
-	{
-		*(float*)&whichcolor = dword_903544;
-	}
-	a1a = 6.2831855f / flt_9B3504 * time + 1.5707964f;
-	v4 = bSin(a1a);
-	v9 = v4 * v4;
-	if (v3 == 2)
-	{
-		v7 = ((float)flarecount * copt + time) * copm + 1.5707964f;
 		counter_32323 = (counter_32323 + 1) % copModulo;
-		return bSin(v7) * v9;
+		return bSin(((float)flarecount * copt + time) * copm + 1.5707964f) * Blink;
 	}
-	else
-	{
-		v8 = 6.2831855f / flt_9B0BD0 * time + *(float*)&whichcolor + 1.5707964f;
-		if (bSin(v8) <= 0.2)
-			return 0.0;
-		else
-			return v9;
-	}
+
+	// 0 and 1 are half a cycle apart, so they take turns
+	float Phase = whichcolor == 1 ? 3.1415927f : 0.0f;
+	return bSin(6.2831855f / flt_9B0BD0 * time + Phase + 1.5707964f) <= 0.2f ? 0.0f : Blink;
 }
 
 
@@ -3292,25 +3267,127 @@ DWORD* GetLightBeamTextureInfo()
 	return TextureInfo;
 }
 
-// The game's quad, starting from the light instead of the car's centre. Start is how far in front of the light it begins, in metres.
-void RenderLightBeam(DWORD* view, bMatrix4* l_w, DWORD* texture_info, const CarLightBeamMarker& marker, DWORD colour, float start, float scale, float intensity)
+// Each glow is a grid laid on the road. The game's single quad is flat and only 10-20 cm above the road, so parts of it go under when the road isn't.
+#define LIGHT_BEAM_CELL_SIZE 2.0f // metres
+#define LIGHT_BEAM_MAX_ROWS 10 // along the beam
+#define LIGHT_BEAM_MAX_COLUMNS 5
+#define LIGHT_BEAM_LIFT 0.08f // metres above the road
+#define LIGHT_BEAM_CAMERA_BIAS 0.1f // metres closer to the camera, about the same as the car shadows
+#define LIGHT_BEAM_MAX_STEP 1.25f // metres, the road can't be this much higher or lower than expected from one row to the next
+
+struct TopologyCoordinate
+{
+	char Data[0x314];
+};
+void(__thiscall* TopologyCoordinate_ct)(TopologyCoordinate* topology) = (void(__thiscall*)(TopologyCoordinate*))0x5E0B40;
+void(__thiscall* TopologyCoordinate_dt)(TopologyCoordinate* topology) = (void(__thiscall*)(TopologyCoordinate*))0x5E0BF0;
+
+struct LightBeamVertex // as eViewPlatInterface::Render (0x5C7E80) gives them to Direct3D
+{
+	float X, Y, Z;
+	DWORD Colour; // 0xAARRGGBB
+	float U, V;
+	float Unused[2];
+};
+
+// Fills the vertices with a triangle list in world space, and returns how many there are. Start is how far in front of the light it begins, in metres.
+int BuildLightBeam(LightBeamVertex* vertices, TopologyCoordinate* topology, const bVector3* camera, bMatrix4* l_w, const CarLightBeamMarker& marker, DWORD colour, float start, float scale)
 {
 	// rear right, front right, front left, rear left
 	float CornerX[4] = { start, start + (hRad0x + hRad1x) * scale, start + (hRad3x + hRad2x) * scale, start };
 	float CornerY[4] = { -hRad0y * scale, -hRad1y * scale, hRad2y * scale, hRad3y * scale };
-	colour = ScaleColour(colour & 0xFFFFFF, intensity) | 0x80000000;
+	DWORD Colour = (colour & 0xFF00FF00) | (colour & 0xFF) << 16 | (colour >> 16 & 0xFF); // from 0xAABBGGRR
 
-	DWORD Poly[32];
-	ePoly_ePoly(Poly);
-	float* Vertex = (float*)Poly;
-	for (int i = 0; i < 4; i++)
+	int Rows = (int)ceilf((CornerX[1] - CornerX[0]) / LIGHT_BEAM_CELL_SIZE), Columns = (int)ceilf((CornerY[2] - CornerY[1]) / LIGHT_BEAM_CELL_SIZE);
+	Rows = Rows < 1 ? 1 : Rows > LIGHT_BEAM_MAX_ROWS ? LIGHT_BEAM_MAX_ROWS : Rows;
+	Columns = Columns < 1 ? 1 : Columns > LIGHT_BEAM_MAX_COLUMNS ? LIGHT_BEAM_MAX_COLUMNS : Columns;
+
+	LightBeamVertex Grid[LIGHT_BEAM_MAX_ROWS + 1][LIGHT_BEAM_MAX_COLUMNS + 1];
+	float Offset[LIGHT_BEAM_MAX_COLUMNS + 1] = {}; // from the car's plane to the road, in the previous row
+	for (int Row = 0; Row <= Rows; Row++)
 	{
-		Vertex[i * 4 + 0] = marker.X + CornerX[i] * marker.DirX - CornerY[i] * marker.DirY;
-		Vertex[i * 4 + 1] = marker.Y + CornerX[i] * marker.DirY + CornerY[i] * marker.DirX;
-		Vertex[i * 4 + 2] = 0.0f;
-		Poly[24 + i] = colour;
+		float U = (float)Row / Rows;
+		for (int Column = 0; Column <= Columns; Column++)
+		{
+			float V = (float)Column / Columns;
+			float X = (CornerX[0] * (1.0f - U) + CornerX[1] * U) * (1.0f - V) + (CornerX[3] * (1.0f - U) + CornerX[2] * U) * V;
+			float Y = (CornerY[0] * (1.0f - U) + CornerY[1] * U) * (1.0f - V) + (CornerY[3] * (1.0f - U) + CornerY[2] * U) * V;
+			float CarX = marker.X + X * marker.DirX - Y * marker.DirY;
+			float CarY = marker.Y + X * marker.DirY + Y * marker.DirX;
+
+			bVector3 Point;
+			Point.x = l_w->v0.x * CarX + l_w->v1.x * CarY + l_w->v3.x;
+			Point.y = l_w->v0.y * CarX + l_w->v1.y * CarY + l_w->v3.y;
+			float PlaneZ = l_w->v0.z * CarX + l_w->v1.z * CarY + l_w->v3.z;
+			Point.z = PlaneZ + Offset[Column];
+
+			bool Valid = false;
+			float Road = TopologyCoordinate_GetElevation(topology, &Point, nullptr, nullptr, &Valid);
+			if (Valid && fabsf(Road - Point.z) < LIGHT_BEAM_MAX_STEP)
+			{
+				Point.z = Road;
+				Offset[Column] = Road - PlaneZ;
+			}
+			Point.z += LIGHT_BEAM_LIFT;
+
+			float Pull = 0.0f;
+			if (camera)
+			{
+				float dx = camera->x - Point.x, dy = camera->y - Point.y, dz = camera->z - Point.z;
+				float Distance = sqrtf(dx * dx + dy * dy + dz * dz);
+				if (Distance > LIGHT_BEAM_CAMERA_BIAS * 2.0f) Pull = LIGHT_BEAM_CAMERA_BIAS / Distance;
+				Point.x += dx * Pull;
+				Point.y += dy * Pull;
+				Point.z += dz * Pull;
+			}
+			Grid[Row][Column] = { Point.x, Point.y, Point.z, Colour, U, V, { 0.0f, 0.0f } };
+		}
 	}
-	eViewPlatInterface_RenderPoly(view, Poly, texture_info, l_w, 0, 0.0f);
+
+	int Count = 0;
+	for (int Row = 0; Row < Rows; Row++)
+	{
+		for (int Column = 0; Column < Columns; Column++)
+		{
+			const LightBeamVertex* Corners[4] = { &Grid[Row][Column], &Grid[Row + 1][Column], &Grid[Row + 1][Column + 1], &Grid[Row][Column + 1] };
+			for (int i : { 0, 1, 2, 0, 2, 3 }) vertices[Count++] = *Corners[i];
+		}
+	}
+	return Count;
+}
+
+#define currentRenderTarget (*(BYTE**)0x870848)
+#define currentGraphicsEffect (*(BYTE**)0x870910)
+#define currentGeometryVertexBuffer (*(DWORD*)0x87092C)
+#define graphicsDevice (*(IDirect3DDevice9**)0x870974)
+void(__cdecl* SetGraphicsTextureState)(DWORD* texture_info) = (void(__cdecl*)(DWORD*))0x5BCC30; // texture, alpha test and blending
+void(__cdecl* SetGraphicsTransform)(bMatrix4* local_to_world, int view_id) = (void(__cdecl*)(bMatrix4*, int))0x5BDDE0;
+
+// What eViewPlatInterface::Render (0x5C5580) does for an ePoly, with a triangle list
+void RenderLightBeamVertices(DWORD* texture_info, LightBeamVertex* vertices, int count)
+{
+	SetGraphicsTextureState(texture_info);
+	SetGraphicsTransform(eMathIdentityMatrix, *(int*)(currentRenderTarget + 4));
+
+	void* Effect = *(void**)(currentGraphicsEffect + 0x20);
+	DWORD* Methods = *(DWORD**)Effect;
+	DWORD Texture = *(DWORD*)0x8708B4;
+	if (Texture) ((HRESULT(__stdcall*)(void*, DWORD, DWORD))Methods[0xD0 / 4])(Effect, *(DWORD*)(*(BYTE**)(currentGraphicsEffect + 0x1C) + 0x1B4), Texture);
+	if (!*(bool*)0x7FF05C) return;
+
+	((HRESULT(__stdcall*)(void*))Methods[0x10C / 4])(Effect);
+	currentGeometryVertexBuffer = 0;
+	((HRESULT(__stdcall*)(void*, UINT))Methods[0x108 / 4])(Effect, 0);
+	graphicsDevice->DrawPrimitiveUP(D3DPT_TRIANGLELIST, count / 3, vertices, sizeof(LightBeamVertex));
+	((HRESULT(__stdcall*)(void*))Methods[0x110 / 4])(Effect);
+}
+
+void RenderLightBeam(DWORD* view, TopologyCoordinate* topology, bMatrix4* l_w, DWORD* texture_info, const CarLightBeamMarker& marker, DWORD colour, float start, float scale, float intensity)
+{
+	static LightBeamVertex Vertices[LIGHT_BEAM_MAX_ROWS * LIGHT_BEAM_MAX_COLUMNS * 6];
+	const bVector3* Camera = ((eView*)view)->pCamera ? (bVector3*)((BYTE*)((eView*)view)->pCamera + 0x40) : nullptr;
+	int Count = BuildLightBeam(Vertices, topology, Camera, l_w, marker, ScaleColour(colour & 0xFFFFFF, intensity) | 0x80000000, start, scale);
+	RenderLightBeamVertices(texture_info, Vertices, Count);
 }
 
 #define REAR_DYNAMIC_LIGHT_DEFAULT_COLOUR 0x000090 // CarLightColours[1]
@@ -3422,6 +3499,8 @@ void __fastcall CarRenderInfo_RenderSingularLightGlow(CarRenderInfo* car_render_
 	bool OwnColours = extra && !DisableLightFlareColors; // a colour for each light, otherwise the game's
 	DWORD* TextureInfo = GetLightBeamTextureInfo();
 	Car* TheCar = car_render_info->pCar;
+	TopologyCoordinate Topology; // not the car's own, as the glows can reach into another section
+	TopologyCoordinate_ct(&Topology);
 
 	if (TheCar && TheCar->HeadlightsOn)
 	{
@@ -3439,7 +3518,7 @@ void __fastcall CarRenderInfo_RenderSingularLightGlow(CarRenderInfo* car_render_
 				Markers[Side].DirX = 1.0f;
 			}
 			else if (!Markers[Side].Count) continue;
-			RenderLightBeam(view, l_w, TextureInfo, Markers[Side], OwnColours ? extra->HeadlightColour[Side] : colour, hOffX - hRad0x - HEADLIGHT_BEAM_AVERAGE_MARKER_X, 1.0f, HEADLIGHT_BEAM_INTENSITY);
+			RenderLightBeam(view, &Topology, l_w, TextureInfo, Markers[Side], OwnColours ? extra->HeadlightColour[Side] : colour, hOffX - hRad0x - HEADLIGHT_BEAM_AVERAGE_MARKER_X, 1.0f, HEADLIGHT_BEAM_INTENSITY);
 		}
 	}
 
@@ -3448,8 +3527,9 @@ void __fastcall CarRenderInfo_RenderSingularLightGlow(CarRenderInfo* car_render_
 	CarRenderInfo_GetRearLightBeams(car_render_info, Markers, Colours);
 	for (int Side = 0; Side < 2; Side++)
 	{
-		if (Markers[Side].Count && Colours[Side]) RenderLightBeam(view, l_w, TextureInfo, Markers[Side], Colours[Side], BRAKELIGHT_BEAM_START, BRAKELIGHT_BEAM_SCALE, 1.0f);
+		if (Markers[Side].Count && Colours[Side]) RenderLightBeam(view, &Topology, l_w, TextureInfo, Markers[Side], Colours[Side], BRAKELIGHT_BEAM_START, BRAKELIGHT_BEAM_SCALE, 1.0f);
 	}
+	TopologyCoordinate_dt(&Topology);
 }
 
 #define BRAKELIGHT_TAIL_INTENSITY 0.85f // brakelight flare intensity when not braking
@@ -3885,6 +3965,101 @@ float gTWEAKER_NISLightPosX = 0.0f;
 float gTWEAKER_NISLightPosY = 0.0f;
 float gTWEAKER_NISLightPosZ = 0.0f;
 
+bool RenderingCarFlareReflection = false;
+
+// On the road, flares are streaks up to 10 times as tall as they're wide, with the light in the middle, so half of each one goes up the road, past the car.
+// With LightFlareReflectionFix, they end on the road right below the light instead (1 = cars only, 2 = all flares).
+void __stdcall eRenderLightFlare_RenderReflection(DWORD* view, eLightFlare* light_flare, bMatrix4* local_world, int type, BYTE* poly, DWORD* texture_info, bMatrix4* local_to_world, int flags, float z_bias)
+{
+	if (type != 2 || (LightFlareReflectionFix < 2 && !RenderingCarFlareReflection))
+	{
+		eViewPlatInterface_RenderPoly(view, poly, texture_info, local_to_world, flags, z_bias);
+		return;
+	}
+
+	float(*Vertices)[4] = (float(*)[4])poly; // 0 and 1 are on one end of the streak, 3 and 2 on the other
+	float(*UVs)[2] = (float(*)[2])(poly + 0x40);
+	int Top = Vertices[3][2] > Vertices[0][2] ? 3 : 0;
+	float Up[3], Length = 0.0f; // from the middle to the top
+	for (int i = 0; i < 3; i++)
+	{
+		Up[i] = (Vertices[Top][i] - Vertices[3 - Top][i]) * 0.5f;
+		Length += Up[i] * Up[i];
+	}
+	Length = sqrtf(Length);
+
+	// The road is halfway between the light and its reflection
+	float LightZ = light_flare->PositionX * local_world->v0.z + light_flare->PositionY * local_world->v1.z + light_flare->PositionZ * local_world->v2.z + local_world->v3.z;
+	float Depth = (LightZ - light_flare->ReflectPosZ) * 0.5f;
+	float Scale = Length > 0.0f ? Depth * (Up[2] / Length) / Length : 1.0f; // as tall as it looks from the camera
+	if (Scale < 0.0f) Scale = 0.0f;
+	if (Scale < 1.0f)
+	{
+		for (int Side = 0; Side < 2; Side++)
+		{
+			int End = Top == 0 ? Side : 3 - Side, OtherEnd = 3 - End;
+			for (int i = 0; i < 3; i++) Vertices[End][i] -= Up[i] * (1.0f - Scale);
+			for (int i = 0; i < 2; i++) UVs[End][i] += (UVs[OtherEnd][i] - UVs[End][i]) * 0.5f * (1.0f - Scale);
+		}
+	}
+	eViewPlatInterface_RenderPoly(view, poly, texture_info, local_to_world, flags, z_bias);
+}
+
+// 0x491824 (eRenderLightFlare), replaces a thiscall with 5 arguments
+void __declspec(naked) eRenderLightFlare_RenderPolyCodeCave()
+{
+	_asm
+	{
+		pop eax // return address
+		push dword ptr ds : [ebp + 0x1C] // type
+		push dword ptr ds : [ebp + 0x10] // local_world
+		push dword ptr ds : [ebp + 0x0C] // light_flare
+		push ecx // view
+		push eax
+		jmp eRenderLightFlare_RenderReflection
+	}
+}
+
+// Height of the reflected car. Its body is mirrored under the road, but the game mirrors its flares around the car's origin, which is above the road.
+float CarRenderInfo_GetReflectedCarZ(CarRenderInfo* car_render_info, bVector3* position, float up_z)
+{
+	Car* TheCar = car_render_info->pCar;
+	if (!LightFlareReflectionFix || !TheCar) return position->z;
+
+	bool Valid = false;
+	float Road = TopologyCoordinate_GetElevation((void*)TheCar->mTopology, position, nullptr, nullptr, &Valid);
+	float Result = Valid ? Road - (position->z - Road) : position->z;
+	return Result - up_z * CarRenderInfo_GetBodyKitAttribute(car_render_info, CT_bStringHash("REFLECTION_OFFSET"));
+}
+
+// The same fix in the game's own CarRenderInfo::RenderFlaresOnCar, with DisableLightFlareColors
+CarRenderInfo* RenderLightFlareCarRenderInfo = nullptr;
+void __cdecl CarRenderInfo_RenderFlaresOnCar_RenderLightFlare(DWORD* view, eLightFlare* light_flare, bMatrix4* local_world, float intensity_scale, int reflexion_action, int type, float reflection_override, DWORD colour)
+{
+	if (type == 2)
+	{
+		bVector3 Position;
+		Position.x = local_world->v3.x;
+		Position.y = local_world->v3.y;
+		Position.z = local_world->v3.z;
+		if (reflexion_action == 2) reflection_override += CarRenderInfo_GetReflectedCarZ(RenderLightFlareCarRenderInfo, &Position, local_world->v2.z) - Position.z;
+		RenderingCarFlareReflection = RenderLightFlareCarRenderInfo->pCar != nullptr;
+	}
+	((int(__cdecl*)(DWORD*, eLightFlare*, bMatrix4*, float, int, int, float, DWORD))0x490920)(view, light_flare, local_world, intensity_scale, reflexion_action, type, reflection_override, colour);
+	RenderingCarFlareReflection = false;
+}
+
+// 0x6159DE
+void __declspec(naked) CarRenderInfo_RenderFlaresOnCar_RenderLightFlareReflectionCodeCave()
+{
+	_asm
+	{
+		mov eax, dword ptr ds : [esp + 0x44] // CarRenderInfo
+		mov RenderLightFlareCarRenderInfo, eax
+		jmp CarRenderInfo_RenderFlaresOnCar_RenderLightFlare
+	}
+}
+
 void __fastcall CarRenderInfo_RenderFlaresOnCar(CarRenderInfo* car_render_info, void* EDX_Unused, DWORD* view, bVector3* position, bMatrix4* body_matrix, int force_light_state, int reflection, float scale)
 {
 	CarRenderInfoExtra* extra = CarRenderInfo_GetExtra(car_render_info);
@@ -4096,6 +4271,8 @@ void __fastcall CarRenderInfo_RenderFlaresOnCar(CarRenderInfo* car_render_info, 
 			// Other stuff
 			v35 = ride->PreviewPart ? ride->PreviewPart->PartID : 69;
 
+			float ReflectedCarZ = reflection ? CarRenderInfo_GetReflectedCarZ(car_render_info, position, CarWorld.v2.z) : 0.0f;
+
 			// Render
 			for (eLightFlare* Flare = (eLightFlare*)car_render_info->LightFlareList.HeadNode.Next; //this->LightFlareList
 				(bNode*)Flare != &car_render_info->LightFlareList.HeadNode;
@@ -4206,10 +4383,12 @@ void __fastcall CarRenderInfo_RenderFlaresOnCar(CarRenderInfo* car_render_info, 
 									ReflectionOverride = CarX * CarWorld.v0.z
 										+ Flare->PositionY * CarWorld.v1.z
 										+ -CarZ * CarWorld.v2.z
-										+ CarWorld.v3.z;
+										+ ReflectedCarZ;
 									ReflexionAction = 2;
 								}
+								RenderingCarFlareReflection = TheCar != nullptr;
 								hb_eRenderLightFlare.fun(view, Flare, LocalWorld, IntensityScale, ReflexionAction, 2, ReflectionOverride, Flare->ColourTint);
+								RenderingCarFlareReflection = false;
 							}
 							else
 							{

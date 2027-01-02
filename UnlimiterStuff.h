@@ -13,6 +13,7 @@ BYTE CarCountByte; // CarCount clamped to a byte
 bool PresetCarsInCustomize, PresetCarsInQuickRace, PresetCarsInOnline, ShowPresetNames, UnlockSponsorCarsWithoutCheats, SeparateRims, AnySizeWheelComposite, KeepDamageAfterActionCameras, CarMemoryPoolFix, ReplayFreezeFix, HideVinylsWithoutTexture;
 int AnySizeSkinComposite;
 int SingularLightGlow;
+int LightFlareReflectionFix;
 bool DisableTrafficCarReflections;
 bool CopCarsCategory, TrafficCarsCategory, ShowCarNamesEverywhere, ShowDebugCarCustomize;
 bool CarRenderInfoRenderRewrite, RenderRewriteFullWheelCamber, RenderRewriteCamberPushDownFromCamber, RenderRewriteBrakeCamberOnCopy, RenderRewriteWheelPivotUsesFallbackWidth, RenderRewriteStockMirrorsPerDoor, RenderRewriteNoDamagedPartAlloc, RenderRewriteFastAllPieces, RenderRewriteNoEdgeOnTireLOD, UnpaintedRimsUseStockMaterials;
@@ -141,6 +142,7 @@ int Init()
 	KeepDamageAfterActionCameras = mINI_ReadInteger(Settings, "Fixes", "KeepDamageAfterActionCameras", 1) != 0;
 	CarMemoryPoolFix = mINI_ReadInteger(Settings, "Fixes", "CarMemoryPoolFix", 1) != 0;
 	ReplayFreezeFix = mINI_ReadInteger(Settings, "Fixes", "ReplayFreezeFix", 1) != 0;
+	LightFlareReflectionFix = mINI_ReadInteger(Settings, "Fixes", "LightFlareReflectionFix", 2);
 
 	// Sound
 	CarSoundTunerEnabled = mINI_ReadInteger(Settings, "Sound", "CarSoundTuner", 1) != 0;
@@ -819,6 +821,13 @@ int Init()
 		injector::MakeCALL(0x61B1A2, CarRenderInfo_RenderFlaresOnCar, true); // RenderFlares
 
 		hb_eRenderLightFlare.fun = injector::MakeJMP(0x6159DE, CarRenderInfo_RenderFlaresOnCar_RenderLightFlareCodeCave, true).get(); // CarRenderInfo::RenderFlaresOnCar
+	}
+
+	// Road reflections of light flares go up the road, past the cars
+	if (LightFlareReflectionFix)
+	{
+		injector::MakeCALL(0x491824, eRenderLightFlare_RenderPolyCodeCave, true); // eRenderLightFlare
+		if (DisableLightFlareColors) injector::MakeCALL(0x6159DE, CarRenderInfo_RenderFlaresOnCar_RenderLightFlareReflectionCodeCave, true); // CarRenderInfo::RenderFlaresOnCar
 	}
 
 	// A glow on the road for each headlight and brakelight
